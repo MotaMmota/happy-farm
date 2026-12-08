@@ -231,12 +231,34 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/api/')) return sendJson(res, 404, { error: 'unknown endpoint' });
 
     /* --- Статика --- */
-    let filePath = path.normalize(path.join(PUBLIC_DIR, p === '/' ? 'index.html' : p));
-    if (!filePath.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end(); }
-    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) filePath = path.join(PUBLIC_DIR, 'index.html');
+    let rel;
+    try { rel = decodeURIComponent(p === '/' ? '/index.html' : p); } catch (e) { rel = '/index.html'; }
+    let filePath = null;
+    const inPublic = path.normalize(path.join(PUBLIC_DIR, rel));
+    if (inPublic.startsWith(PUBLIC_DIR + path.sep) && fs.existsSync(inPublic) && fs.statSync(inPublic).isFile()) {
+      filePath = inPublic;
+    } else {
+      // запасной вариант: файлы игры лежат в корне репозитория (плоская загрузка на GitHub)
+      const name = rel.replace(/^\//, '');
+      if (['index.html', 'game.js', 'sprites.js', 'style.css'].includes(name)) {
+        const fp = path.join(__dirname, name);
+        if (fs.existsSync(fp) && fs.statSync(fp).isFile()) filePath = fp;
+      }
+    }
+    if (!filePath) {
+      const idx1 = path.join(PUBLIC_DIR, 'index.html');
+      const idx2 = path.join(__dirname, 'index.html');
+      filePath = fs.existsSync(idx1) ? idx1 : (fs.existsSync(idx2) ? idx2 : null);
+    }
+    if (!filePath) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('index.html не найден. Загрузите папку public/ в корень репозитория.');
+    }
     const ext = path.extname(filePath).toLowerCase();
     res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    fs.createReadStream(filePath).pipe(res);
+    const stream = fs.createReadStream(filePath);
+    stream.on('error', err => { console.error('stream:', err.message); res.end(); });
+    stream.pipe(res);
   } catch (e) {
     console.error(e.message);
     sendJson(res, 500, { error: 'server error' });
@@ -244,4 +266,6 @@ const server = http.createServer(async (req, res) => {
 });
 server.listen(PORT, '0.0.0.0', () => {
   console.log('🌻 Весёлая ферма запущена: http://0.0.0.0:' + PORT);
+  const hasIndex = fs.existsSync(path.join(PUBLIC_DIR, 'index.html')) || fs.existsSync(path.join(__dirname, 'index.html'));
+  if (!hasIndex) console.warn('⚠️  index.html не найден ни в public/, ни в корне. Загрузите папку public/ в репозиторий!');
 });

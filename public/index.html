@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Весёлая ферма 🌻</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌻</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title-row">
+      <div class="title">🌻 Весёлая ферма</div>
+      <button class="icon-btn" data-action="mute" id="mute-btn" title="Звук">🔊</button>
+    </div>
+    <div class="hud">
+      <div class="who">
+        <div class="name"><span class="lvl-badge" id="hud-level">ур. 1</span><span id="hud-name">Фермер</span></div>
+        <div class="xp-bar"><div class="xp-fill" id="hud-xp"></div></div>
+      </div>
+      <div class="coins-chip"><canvas id="coin-icon" width="16" height="16"></canvas><span id="hud-coins">0</span></div>
+    </div>
+  </header>
+  <canvas id="panorama" width="176" height="44"></canvas>
+  <main>
+    <section class="tab active" id="tab-farm">
+      <div class="section-title">🌱 Грядки</div>
+      <div class="hint">Пустая грядка — посадить · растёт — полить (×2 скорость) · созрело — собрать!</div>
+      <div class="plot-grid" id="plot-grid"></div>
+      <div class="row-btns">
+        <button class="btn" data-action="open-shop">🛒 Магазин</button>
+        <button class="btn green" data-action="open-barn">📦 Амбар</button>
+      </div>
+    </section>
+    <section class="tab" id="tab-animals">
+      <div class="section-title">🐔 Пастбище</div>
+      <div class="hint">Корми животных и собирай продукты. Места: <span id="pasture-count">0/6</span></div>
+      <div id="animal-list"></div>
+      <button class="btn wide" data-action="open-shop">🛒 Купить животных</button>
+    </section>
+    <section class="tab" id="tab-quests">
+      <div class="section-title">📋 Задания</div>
+      <div class="hint">Выполняй задания — получай монеты и опыт!</div>
+      <div id="quest-list"></div>
+    </section>
+    <section class="tab" id="tab-friends">
+      <div class="section-title">🏆 Топ фермеров</div>
+      <div class="hint">Заходи в гости и поливай грядки друзей: +5 🪙 за помощь!</div>
+      <div id="friend-list"></div>
+      <button class="btn plain wide" data-action="refresh-friends">🔄 Обновить</button>
+      <div class="offline-note" id="friends-note"></div>
+    </section>
+  </main>
+  <nav>
+    <button data-action="tab" data-tab="farm" class="active"><span class="ico">🌱</span>Ферма</button>
+    <button data-action="tab" data-tab="animals"><span class="ico">🐔</span>Животные</button>
+    <button data-action="tab" data-tab="quests"><span class="ico">📋</span>Задания</button>
+    <button data-action="tab" data-tab="friends"><span class="ico">👥</span>Друзья</button>
+  </nav>
+</div>
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+<div id="levelup-root"></div>
+<script src="https://telegram.org/js/telegram-web-app.js" onerror="window.__noTgSdk=true"></script>
+<script src="sprites.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
