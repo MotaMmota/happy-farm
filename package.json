@@ -1,0 +1,1 @@
+{"name": "happy-farm-miniapp", "version": "1.0.0", "description": "Весёлая ферма — Telegram Mini App (пиксель-арт, грядки, животные, задания, друзья)", "main": "server.js", "scripts": {"start": "node server.js", "build": "node build.js"}, "engines": {"node": ">=16"}, "license": "MIT"}
