@@ -1,5 +1,4 @@
-/* Пиксельные спрайты «Весёлой фермы». Каждый спрайт — 16×16, символ = цвет из PAL. */
-(function (root) {
+
   const PAL = {
     b: '#5b3a29', d: '#8a5a2b', D: '#6e441f', l: '#a06c35',
     g: '#3e8948', G: '#265c42', h: '#59c135',
@@ -8,10 +7,13 @@
     y: '#f2c94c', Y: '#d9a520',
     w: '#f7f3e8', W: '#cfc9b8',
     k: '#33291f', p: '#e89ab0',
-    t: '#7a4a21', a: '#4aa3e0', s: '#9fd8ef'
+    t: '#7a4a21', a: '#4aa3e0', s: '#9fd8ef',
+    P: '#8b5fbf', Q: '#6a4396', q: '#d17f98',
+    n: '#b8b2a4', N: '#8f897c'
   };
 
   const E = '................';
+
   const SPRITES = {
     sprout: [
       E, E, E, E, E, E, E,
@@ -254,6 +256,61 @@
       '......rrr.......',
       '.......r........',
       E, E, E
+    ],
+    // ⚠ Имя и первая строка — предположение (были обрезаны в исходнике)
+    cat: [
+      E,
+      '....nnnnnnnn....',
+      '..nnnnn.nnnnn...',
+      '..nknnnnnnnnnn..',
+      '..nnnnnnnnnnnn..',
+      '..Nnnnnnnnnnnn..',
+      '..N.nnnnnnnnnn..',
+      '....nnnnnnnnnn..',
+      '....nnnnnnnnn...',
+      '....N......N....',
+      '....N......N....',
+      '....N......N....',
+      E, E
+    ],
+    down: [
+      E, E, E, E,
+      '.......w........',
+      '......wwW.......',
+      '.....wwwW.......',
+      '....wwwwW.......',
+      '...wwwwW........',
+      '....wwW.........',
+      '.....W..........',
+      '....W...........',
+      '...W............',
+      E, E, E
+    ],
+    truffle: [
+      E, E, E, E, E,
+      '......tt........',
+      '.....tktkt......',
+      '....tkttktt.....',
+      '....ttkttkt.....',
+      '...tkttkttkt....',
+      '...ttkttkttt....',
+      '....tttkttt.....',
+      '.....ttttt......',
+      E, E, E
+    ],
+    goatmilk: [
+      E, E, E,
+      '......gg........',
+      '......gg........',
+      '......ww........',
+      '.....wwww.......',
+      '.....wwww.......',
+      '.....wggW.......',
+      '.....wggW.......',
+      '.....wggW.......',
+      '.....wwwW.......',
+      '.....wwwW.......',
+      E, E, E
     ]
   };
 
@@ -296,4 +353,3 @@
   const api = { PAL, SPRITES, drawSprite, drawSoil };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.FarmSprites = api;
-})(typeof window !== 'undefined' ? window : globalThis);
