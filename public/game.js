@@ -737,22 +737,39 @@ function sendGift(friendId) {
   toast('🎁 Подарок отправлен!');
   save(); updateHud();
   openGifts();
-}
-
-/* ================= РЕНДЕР ================= */
 function updateHud() {
   regenWater();
-  $('hud-coins').textContent = S.coins;
-  $('hud-level').textContent = 'ур. ' + S.level;
-  $('hud-name').textContent = S.name;
-  $('hud-xp').style.width = Math.min(100, Math.round(100 * S.xp / xpToNext(S.level))) + '%';
-  $('mute-btn').textContent = S.muted ? '🔇' : '🔊';
-  $('music-btn').classList.toggle('off', !S.music);
+  
+  const coinsEl = $('hud-coins'); 
+  if (coinsEl) coinsEl.textContent = S.coins;
+  
+  const levelEl = $('hud-level'); 
+  if (levelEl) levelEl.textContent = 'ур. ' + S.level;
+  
+  const nameEl = $('hud-name'); 
+  if (nameEl) nameEl.textContent = S.name;
+  
+  const xpEl = $('hud-xp'); 
+  if (xpEl) xpEl.style.width = Math.min(100, Math.round(100 * S.xp / xpToNext(S.level))) + '%';
+  
+  const muteEl = $('mute-btn'); 
+  if (muteEl) muteEl.textContent = S.muted ? '🔇' : '🔊';
+  
+  const musicEl = $('music-btn'); 
+  if (musicEl) musicEl.classList.toggle('off', !S.music);
+  
   const wEl = $('hud-water');
-  wEl.textContent = '💧 ' + S.water.n + '/' + WATER_MAX;
-  wEl.title = S.water.n < WATER_MAX ? '+1 через ' + fmtTime(Math.ceil(waterLeftMs() / 1000)) : 'Полный запас';
-  const pc = $('pasture-count'); if (pc) pc.textContent = S.animals.length + '/' + pastureMax();
+  if (wEl) {
+    wEl.textContent = '💧 ' + S.water.n + '/' + WATER_MAX;
+    wEl.title = S.water.n < WATER_MAX ? '+1 через ' + fmtTime(Math.ceil(waterLeftMs() / 1000)) : 'Полный запас';
+  }
+  
+  const pc = $('pasture-count'); 
+  if (pc) pc.textContent = S.animals.length + '/' + pastureMax();
+  
   const db = $('daily-btn');
+  if (db) db.classList.toggle('ready', dailyReady());
+}
   if (db) db.classList.toggle('ready', dailyReady());
 }
 const plotSig = [];
