@@ -199,3 +199,37 @@ nav button.active { color: #33291f; background: #f4e4c1; border-top-color: #e868
 @keyframes popIn { from { transform: scale(.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
 .offline-note { font-size: 10px; color: #7a6a4f; text-align: center; margin-top: 8px; }
+.header-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.water-chip {
+  background: #4aa3e0;
+  color: white;
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: bold;
+  margin-left: 8px;
+}
+
+.daily-row {
+  display: flex;
+  gap: 8px;
+  padding: 8px 16px;
+  justify-content: center;
+}
+
+#daily-btn.ready {
+  animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+#music-btn.off {
+  opacity: 0.5;
+}
