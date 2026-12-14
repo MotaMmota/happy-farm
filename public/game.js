@@ -273,7 +273,7 @@ function demoFarm(id) {
     return { crop, stage: age >= grow ? 2 : (age >= grow / 2 ? 1 : 0), watered: rnd() < 0.5, ready: age >= grow, growing: age < grow };
   });
   const animalKeys = Object.keys(ANIMALS).filter(k => ANIMALS[k].unlock <= farmer.level);
-  const animals = Array.from({ length: Math.min(PASTURE_MAX, farmer.level + 1) }, () => animalKeys[Math.floor(rnd() * animalKeys.length)]);
+  const animals = Array.from({ length: Math.min(pastureMax(), farmer.level + 1) }, () => animalKeys[Math.floor(rnd() * animalKeys.length)]);
   return { id, name: farmer.name, level: farmer.level, plots, animals, demo: true };
 }
 
@@ -390,7 +390,6 @@ function spriteHTML(name, cls) {
 }
 function paintSprites(container) {
   (container || document).querySelectorAll('canvas[data-sprite]').forEach(c => {
-    // Для грядок всегда перерисовываем
     const isPlot = c.closest('.plot');
     if (c.dataset.painted && !isPlot) return;
     const ctx = c.getContext('2d');
@@ -542,7 +541,7 @@ function collectAnimal(idx) {
 function buyAnimal(type) {
   const def = ANIMALS[type];
   if (S.level < def.unlock) { SFX.error(); toast('🔒 Откроется на уровне ' + def.unlock); return; }
-if (S.animals.length >= pastureMax()) { SFX.error(); toast('Пастбище заполнено (' + pastureMax() + ' мест)'); return; }
+  if (S.animals.length >= pastureMax()) { SFX.error(); toast('Пастбище заполнено (' + pastureMax() + ' мест)'); return; }
   if (S.coins < def.cost) { SFX.error(); haptic('warning'); toast('Не хватает монет 🪙'); return; }
   S.coins -= def.cost;
   S.animals.push({ type, fedAt: null });
@@ -737,47 +736,31 @@ function sendGift(friendId) {
   toast('🎁 Подарок отправлен!');
   save(); updateHud();
   openGifts();
+}
+
+/* ================= РЕНДЕР ================= */
 function updateHud() {
   regenWater();
-  
-  const coinsEl = $('hud-coins'); 
-  if (coinsEl) coinsEl.textContent = S.coins;
-  
-  const levelEl = $('hud-level'); 
-  if (levelEl) levelEl.textContent = 'ур. ' + S.level;
-  
-  const nameEl = $('hud-name'); 
-  if (nameEl) nameEl.textContent = S.name;
-  
-  const xpEl = $('hud-xp'); 
-  if (xpEl) xpEl.style.width = Math.min(100, Math.round(100 * S.xp / xpToNext(S.level))) + '%';
-  
-  const muteEl = $('mute-btn'); 
-  if (muteEl) muteEl.textContent = S.muted ? '🔇' : '🔊';
-  
-  const musicEl = $('music-btn'); 
-  if (musicEl) musicEl.classList.toggle('off', !S.music);
-  
+  const coinsEl = $('hud-coins'); if (coinsEl) coinsEl.textContent = S.coins;
+  const levelEl = $('hud-level'); if (levelEl) levelEl.textContent = 'ур. ' + S.level;
+  const nameEl = $('hud-name'); if (nameEl) nameEl.textContent = S.name;
+  const xpEl = $('hud-xp'); if (xpEl) xpEl.style.width = Math.min(100, Math.round(100 * S.xp / xpToNext(S.level))) + '%';
+  const muteEl = $('mute-btn'); if (muteEl) muteEl.textContent = S.muted ? '🔇' : '🔊';
+  const musicEl = $('music-btn'); if (musicEl) musicEl.classList.toggle('off', !S.music);
   const wEl = $('hud-water');
   if (wEl) {
     wEl.textContent = '💧 ' + S.water.n + '/' + WATER_MAX;
     wEl.title = S.water.n < WATER_MAX ? '+1 через ' + fmtTime(Math.ceil(waterLeftMs() / 1000)) : 'Полный запас';
   }
-  
-  const pc = $('pasture-count'); 
-  if (pc) pc.textContent = S.animals.length + '/' + pastureMax();
-  
-  const db = $('daily-btn');
-  if (db) db.classList.toggle('ready', dailyReady());
-}
-  if (db) db.classList.toggle('ready', dailyReady());
+  const pc = $('pasture-count'); if (pc) pc.textContent = S.animals.length + '/' + pastureMax();
+  const db = $('daily-btn'); if (db) db.classList.toggle('ready', dailyReady());
 }
 const plotSig = [];
 function renderPlot(i) {
   const el = $('plot-' + i); if (!el) return;
   const canvas = el.querySelector('canvas');
   const ctx = canvas.getContext('2d');
-  anvas.dataset.painted = ''
+  canvas.dataset.painted = '';
   const unlocked = i < plotsUnlocked(S.level);
   const plot = S.plots[i];
   el.classList.toggle('locked', !unlocked);
@@ -845,7 +828,6 @@ function renderAnimals() {
 function renderQuests() {
   const list = $('quest-list');
   let html = '';
-  /* Временное задание (12 ч) — сверху */
   const ch = challengeInfo();
   const chDone = ch.c.done;
   const chClaimed = ch.c.claimed;
@@ -856,7 +838,6 @@ function renderQuests() {
     '<div class="bar"><i style="width:' + Math.min(100, Math.round(100 * ch.val / ch.def.target)) + '%"></i></div></div>' +
     (chDone && !chClaimed ? '<button class="btn small green" data-action="claim-challenge">Забрать</button>' : '') +
     '</div>';
-  /* Постоянные цепочки */
   QUEST_TRACKS.forEach(track => {
     const tier = S.questTiers[track.key] || 0;
     const target = questTarget(track, tier);
@@ -982,9 +963,9 @@ async function petAnimal(id, idx) {
     const r = await apiFetch('/api/pet', { method: 'POST', headers: apiHeaders(), body: JSON.stringify({ targetId: id, animalIndex: idx }) }, 20000);
     if (r.result === 'followed') {
       if (S.animals.length >= pastureMax()) {
-  toast('🏡 Пастбище уже заполнено — животное не осталось');
-  return;
-}
+        toast('🏡 Пастбище уже заполнено — животное не осталось');
+        return;
+      }
       S.animals.push({ type: r.type, fedAt: null });
       SFX.animal(r.type); haptic('success');
       toast(ANIMALS[r.type].emoji + ' ' + ANIMALS[r.type].name + ' увязалась за тобой и осталась на ферме!', 3000);
@@ -1095,30 +1076,25 @@ function drawPanorama(now) {
   const t = now || Date.now();
   ctx.fillStyle = '#9fd8ef'; ctx.fillRect(0, 0, W, H - 10);
   ctx.fillStyle = '#bfe6f5'; ctx.fillRect(0, 0, W, 8);
-  // солнце с мигающими лучами
   ctx.fillStyle = '#f2c94c'; ctx.fillRect(8, 4, 8, 8);
   ctx.fillStyle = '#d9a520';
   const rayPhase = Math.floor(t / 600) % 2;
   ctx.fillRect(11, 1, 2, 2); ctx.fillRect(11, 13, 2, 2); ctx.fillRect(4, 7, 2, 2); ctx.fillRect(18, 7, 2, 2);
   if (rayPhase) { ctx.fillRect(5, 2, 2, 2); ctx.fillRect(17, 2, 2, 2); ctx.fillRect(5, 12, 2, 2); ctx.fillRect(17, 12, 2, 2); }
-  // плывущие облака
   ctx.fillStyle = '#f7f3e8';
   const clouds = [[34, 6, 16, 0.004], [90, 10, 20, 0.0025], [140, 5, 14, 0.005]];
   for (const [bx, by, bw, sp] of clouds) {
     const x = Math.round(((bx + t * sp) % (W + 30)) - 15);
     ctx.fillRect(x, by, bw, 4); ctx.fillRect(x + 4, by - 2, bw - 8, 2);
   }
-  // трава
   ctx.fillStyle = '#6ab04c'; ctx.fillRect(0, H - 10, W, 10);
   ctx.fillStyle = '#59c135';
   for (let x = 0; x < W; x += 4) ctx.fillRect(x, H - 10, 2, 2);
-  // дерево (слегка качается крона)
   const sway = Math.round(Math.sin(t / 900));
   ctx.fillStyle = '#7a4a21'; ctx.fillRect(24, H - 22, 4, 12);
   ctx.fillStyle = '#265c42'; ctx.fillRect(16 + sway, H - 34, 20, 12);
   ctx.fillStyle = '#3e8948'; ctx.fillRect(18 + sway, H - 36, 16, 10);
   ctx.fillStyle = '#59c135'; ctx.fillRect(20 + sway, H - 34, 6, 4);
-  // домик — стоит на земле
   const hx = 118, gy = H - 10;
   ctx.fillStyle = '#a32626';
   ctx.fillRect(hx + 2, gy - 16, 26, 4);
@@ -1130,7 +1106,6 @@ function drawPanorama(now) {
   ctx.fillStyle = '#7a4a21'; ctx.fillRect(hx + 8, gy - 8, 6, 8);
   ctx.fillStyle = '#4aa3e0'; ctx.fillRect(hx + 18, gy - 9, 5, 5);
   ctx.fillStyle = '#f7f3e8'; ctx.fillRect(hx + 20, gy - 9, 1, 5); ctx.fillRect(hx + 18, gy - 7, 5, 1);
-  // дымоход + дым
   ctx.fillStyle = '#8f897c'; ctx.fillRect(hx + 22, gy - 26, 4, 7);
   ctx.fillStyle = 'rgba(247,243,232,0.85)';
   for (let i = 0; i < 3; i++) {
@@ -1140,18 +1115,15 @@ function drawPanorama(now) {
     const sz = ph < 0.5 ? 2 : 3;
     ctx.fillRect(sx, sy, sz, sz);
   }
-  // забор
   ctx.fillStyle = '#a06c35';
   for (let x = 40; x < 112; x += 8) ctx.fillRect(x, H - 17, 3, 8);
   ctx.fillRect(40, H - 15, 72, 2);
-  // цветочки (покачиваются)
   const flowers = [[6, H - 6, '#d93b3b'], [14, H - 4, '#f2c94c'], [56, H - 5, '#e89ab0'], [76, H - 4, '#d93b3b'], [100, H - 6, '#f2c94c'], [150, H - 5, '#e89ab0'], [166, H - 4, '#d93b3b']];
   flowers.forEach(([x, y, col], i) => {
     const sw = Math.round(Math.sin(t / 700 + i));
     ctx.fillStyle = '#3e8948'; ctx.fillRect(x + 1, y, 1, 3);
     ctx.fillStyle = col; ctx.fillRect(x + sw, y - 2, 3, 2);
   });
-  // бабочка
   const bfx = Math.round(50 + 34 * Math.sin(t / 2100));
   const bfy = Math.round(24 + 5 * Math.sin(t / 800));
   const flap = Math.floor(t / 180) % 2;
@@ -1165,7 +1137,7 @@ function drawPanorama(now) {
 function tick() {
   const now = Date.now();
   regenWater();
-  rollChallenge(); // проверяет, не сменился ли период
+  rollChallenge();
   for (let i = 0; i < TOTAL_PLOTS; i++) {
     const plot = S.plots[i];
     const unlocked = i < plotsUnlocked(S.level);
@@ -1238,16 +1210,16 @@ document.addEventListener('click', e => {
   else if (a === 'pet') { e.stopPropagation(); petAnimal(el.dataset.id, +el.dataset.idx); }
   else if (a === 'refresh-friends') { SFX.click(); renderFriends(true); }
   else if (a === 'mute') {
-  S.muted = !S.muted; save(); updateHud();
-  if (S.muted) {
-    Music.stop();
-    if (audioCtx && audioCtx.state === 'running') audioCtx.suspend();
-  } else {
-    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-    SFX.click(); Music.start();
+    S.muted = !S.muted; save(); updateHud();
+    if (S.muted) {
+      Music.stop();
+      if (audioCtx && audioCtx.state === 'running') audioCtx.suspend();
+    } else {
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      SFX.click(); Music.start();
+    }
+    toast(S.muted ? '🔇 Звук выключен' : '🔊 Звук включён');
   }
-  toast(S.muted ? '🔇 Звук выключен' : '🔊 Звук включён');
-}
   else if (a === 'music') {
     S.music = !S.music; save(); updateHud();
     if (S.music) { Music.start(); toast('🎵 Музыка включена'); }
