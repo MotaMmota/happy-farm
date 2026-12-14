@@ -389,7 +389,9 @@ function spriteHTML(name, cls) {
 }
 function paintSprites(container) {
   (container || document).querySelectorAll('canvas[data-sprite]').forEach(c => {
-    if (c.dataset.painted) return;
+    // Для грядок всегда перерисовываем
+    const isPlot = c.closest('.plot');
+    if (c.dataset.painted && !isPlot) return;
     const ctx = c.getContext('2d');
     ctx.clearRect(0, 0, 16, 16);
     if (c.dataset.soil) FarmSprites.drawSoil(ctx, 0, 0, 1, c.dataset.soil === 'wet');
@@ -529,8 +531,7 @@ function collectAnimal(idx) {
   if (!p.ready) { toast('⏳ Ещё ' + fmtTime(p.left)); return; }
   if (barnUsed() >= barnCap()) { SFX.error(); haptic('warning'); toast('📦 Амбар полон! Продай или улучши'); return; }
   S.barn[def.item] = (S.barn[def.item] || 0) + 1;
-  S.counters[def.item] = (S.counters[def.item] || 0) + 1
-  js
+  S.counters[def.item] = (S.counters[def.item] || 0) + 1;
   a.fedAt = null;
   gainXp(def.xp);
   SFX.animal(a.type); haptic('medium');
@@ -579,6 +580,7 @@ function sellItem(key, all) {
   const n = all ? have : 1;
   const sum = sellPrice(key) * n;
   S.barn[key] -= n;
+  if (S.barn[key] < 0) S.barn[key] = 0;
   S.coins += sum;
   S.counters.earned += sum;
   bumpChallenge('earn', sum);
@@ -757,6 +759,7 @@ function renderPlot(i) {
   const el = $('plot-' + i); if (!el) return;
   const canvas = el.querySelector('canvas');
   const ctx = canvas.getContext('2d');
+  anvas.dataset.painted = ''
   const unlocked = i < plotsUnlocked(S.level);
   const plot = S.plots[i];
   el.classList.toggle('locked', !unlocked);
@@ -1217,10 +1220,16 @@ document.addEventListener('click', e => {
   else if (a === 'pet') { e.stopPropagation(); petAnimal(el.dataset.id, +el.dataset.idx); }
   else if (a === 'refresh-friends') { SFX.click(); renderFriends(true); }
   else if (a === 'mute') {
-    S.muted = !S.muted; save(); updateHud();
-    if (S.muted) Music.stop(); else { SFX.click(); Music.start(); }
-    toast(S.muted ? '🔇 Звук выключен' : '🔊 Звук включён');
+  S.muted = !S.muted; save(); updateHud();
+  if (S.muted) {
+    Music.stop();
+    if (audioCtx && audioCtx.state === 'running') audioCtx.suspend();
+  } else {
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    SFX.click(); Music.start();
   }
+  toast(S.muted ? '🔇 Звук выключен' : '🔊 Звук включён');
+}
   else if (a === 'music') {
     S.music = !S.music; save(); updateHud();
     if (S.music) { Music.start(); toast('🎵 Музыка включена'); }
