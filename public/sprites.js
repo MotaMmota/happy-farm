@@ -352,4 +352,5 @@
 
   const api = { PAL, SPRITES, drawSprite, drawSoil };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  root.FarmSprites = api;
+  if (typeof window !== 'undefined') window.FarmSprites = api;
+else if (typeof globalThis !== 'undefined') globalThis.FarmSprites = api;
