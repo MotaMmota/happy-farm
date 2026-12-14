@@ -11,7 +11,8 @@ const BOT_TOKEN = process.env.BOT_TOKEN || '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'players.json');
-const PASTURE_MAX = 8;
+const PASTURE_BASE = 6;
+function pastureMax(state) { return PASTURE_BASE + ((state && state.upgrades && state.upgrades.barn) || 0); }
 const PET_FOLLOW_CHANCE = 0.05;
 const PET_COOLDOWN_MS = 5 * 60 * 1000;
 
@@ -187,7 +188,7 @@ function sanitizeState(incoming, name) {
       const wateredAt = p.wateredAt ? clampInt(p.wateredAt, plantedAt, Date.now() + 60000) : null;
       return { crop: p.crop, plantedAt, wateredAt };
     }),
-    animals: (Array.isArray(s.animals) ? s.animals : []).slice(0, PASTURE_MAX)
+    animals: (Array.isArray(s.animals) ? s.animals : []).slice(0, pastureMax(s))
       .filter(a => a && ANIMAL_UNLOCK[a.type])
       .map(a => ({ type: a.type, fedAt: a.fedAt ? clampInt(a.fedAt, 0, Date.now() + 60000) : null, lastPetAt: clampInt(a.lastPetAt, 0, Date.now() + 60000) })),
     barn: {}, counters: {}, questTiers: {},
