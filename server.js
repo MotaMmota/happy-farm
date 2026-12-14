@@ -195,7 +195,12 @@ function sanitizeState(incoming, name) {
     water: { n: clampInt((s.water || {}).n, 0, 20), t: clampInt((s.water || {}).t, 0, Date.now() + 60000) || Date.now() },
     muted: !!s.muted, music: s.music !== false,
     updatedAt: Date.now()
-  };
+   lastDaily: clampInt(s.lastDaily || 0, 0, Date.now()),
+  achievementsClaimed: s.achievementsClaimed || {},
+  giftsSent: s.giftsSent || {},
+  challenge: s.challenge || null,
+  challengeCount: clampInt(s.challengeCount || 0, 0, 1e6),
+     };
   while (clean.plots.length < 16) clean.plots.push(null);
   for (const k of Object.keys(ITEM_SELL)) clean.barn[k] = clampInt((s.barn || {})[k], 0, 1e6);
   for (const k of COUNTER_KEYS) clean.counters[k] = clampInt((s.counters || {})[k], 0, 1e9);
