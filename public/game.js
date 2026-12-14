@@ -43,7 +43,8 @@ const UPGRADES = {
   barn:   { name: 'Амбар+',    emoji: '📦', max: 5, base: 100, desc: l => 'вместимость ' + (100 + 100 * l), next: l => 'вместимость ' + (100 + 100 * (l + 1)) }
 };
 const upgradeCost = (key, lvl) => Math.round(UPGRADES[key].base * Math.pow(2, lvl));
-const TOTAL_PLOTS = 16, PASTURE_MAX = 8;
+const TOTAL_PLOTS = 16, PASTURE_BASE = 6;
+const pastureMax = () => PASTURE_BASE + (S.upgrades.barn || 0);
 const WATER_MAX = 20, WATER_REGEN_MS = 15 * 60 * 1000;
 const DAILY_MS = 12 * 60 * 60 * 1000;
 const GIFT_COST = 10, GIFT_CD_MS = 30 * 60 * 1000;
@@ -541,7 +542,7 @@ function collectAnimal(idx) {
 function buyAnimal(type) {
   const def = ANIMALS[type];
   if (S.level < def.unlock) { SFX.error(); toast('🔒 Откроется на уровне ' + def.unlock); return; }
-  if (S.animals.length >= PASTURE_MAX) { SFX.error(); toast('Пастбище заполнено (' + PASTURE_MAX + ' мест)'); return; }
+if (S.animals.length >= pastureMax()) { SFX.error(); toast('Пастбище заполнено (' + pastureMax() + ' мест)'); return; }
   if (S.coins < def.cost) { SFX.error(); haptic('warning'); toast('Не хватает монет 🪙'); return; }
   S.coins -= def.cost;
   S.animals.push({ type, fedAt: null });
@@ -750,7 +751,7 @@ function updateHud() {
   const wEl = $('hud-water');
   wEl.textContent = '💧 ' + S.water.n + '/' + WATER_MAX;
   wEl.title = S.water.n < WATER_MAX ? '+1 через ' + fmtTime(Math.ceil(waterLeftMs() / 1000)) : 'Полный запас';
-  const pc = $('pasture-count'); if (pc) pc.textContent = S.animals.length + '/' + PASTURE_MAX;
+  const pc = $('pasture-count'); if (pc) pc.textContent = S.animals.length + '/' + pastureMax();
   const db = $('daily-btn');
   if (db) db.classList.toggle('ready', dailyReady());
 }
@@ -817,7 +818,7 @@ function renderAnimals() {
       '<div class="astate" id="astate-' + idx + '">' + state + '</div>' +
       '<div class="bar"><i id="abar-' + idx + '" style="width:' + Math.round(p.frac * 100) + '%"></i></div></div>' + action + '</div>';
   });
-  for (let k = S.animals.length; k < PASTURE_MAX; k++) {
+  for (let k = S.animals.length; k < pastureMax(); k++) {
     html += '<div class="empty-slot" data-action="open-shop">＋ Свободное место — купи животное в магазине</div>';
   }
   list.innerHTML = html;
@@ -963,10 +964,10 @@ async function petAnimal(id, idx) {
   try {
     const r = await apiFetch('/api/pet', { method: 'POST', headers: apiHeaders(), body: JSON.stringify({ targetId: id, animalIndex: idx }) }, 20000);
     if (r.result === 'followed') {
-      if (S.animals.length >= PASTURE_MAX) {
-        toast('🏡 Пастбище уже заполнено — животное не осталось');
-        return;
-      }
+      if (S.animals.length >= pastureMax()) {
+  toast('🏡 Пастбище уже заполнено — животное не осталось');
+  return;
+}
       S.animals.push({ type: r.type, fedAt: null });
       SFX.animal(r.type); haptic('success');
       toast(ANIMALS[r.type].emoji + ' ' + ANIMALS[r.type].name + ' увязалась за тобой и осталась на ферме!', 3000);
@@ -1030,7 +1031,7 @@ function openShop() {
       '<div class="si-meta">корм ' + a.feed + ' 🪙 → ' + item.emoji + ' ' + item.name.toLowerCase() + ' за ' + fmtTime(a.produce) +
       ' (продажа ' + sellPrice(a.item) + ' 🪙)' + (locked ? '<br>🔒 уровень ' + a.unlock : '') + '</div></div>' +
       '<button class="btn small" data-action="buy-animal" data-type="' + key + '"' +
-      (locked || S.coins < a.cost || S.animals.length >= PASTURE_MAX ? ' disabled' : '') + '>' + a.cost + ' 🪙</button></div>';
+      (locked || S.coins < a.cost || S.animals.length >= pastureMax() ? ' disabled' : '') + '>' + a.cost + ' 🪙</button></div>';
   }
   html += '<div class="section-title">🌱 Семена</div><div class="hint">Семена покупаются при посадке — просто нажми на пустую грядку!</div>';
   for (const key of Object.keys(CROPS)) {
