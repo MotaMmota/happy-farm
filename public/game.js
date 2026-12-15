@@ -84,7 +84,6 @@ const questReward = (track, tier) => ({
   xp: Math.round(track.xp * Math.pow(2, tier))
 });
 
-/* ---------- Достижения ---------- */
 const ACHIEVEMENTS = [
   { id: 'first_harvest', name: 'Первый урожай', emoji: '🌾', desc: 'Собери 1 культуру',       check: () => (S.counters.harvest || 0) >= 1,      reward: 30 },
   { id: 'harvest_10',    name: 'Собиратель',    emoji: '🧺', desc: 'Собери 10 культур',       check: () => (S.counters.harvest || 0) >= 10,     reward: 80 },
@@ -100,7 +99,6 @@ const ACHIEVEMENTS = [
   { id: 'earn_5000',     name: 'Магнат',        emoji: '👑', desc: 'Заработай 5000 монет',    check: () => (S.counters.earned || 0) >= 5000,   reward: 500 }
 ];
 
-/* ---------- Временное задание (12 ч) ---------- */
 const CHALLENGE_TYPES = [
   { key: 'harvest', name: 'Собери 8 культур',      target: 8,   coins: 60, xp: 20 },
   { key: 'water',   name: 'Полей 8 грядок',         target: 8,   coins: 60, xp: 20 },
@@ -130,7 +128,6 @@ function bumpChallenge(key, n) {
   if (S.challengeCount >= def.target) c.done = true;
 }
 
-/* ================= TELEGRAM ================= */
 const tg = (typeof window !== 'undefined' && window.Telegram && window.Telegram.WebApp) || null;
 const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
 const inTelegram = !!(tg && tg.initData);
@@ -139,17 +136,15 @@ function haptic(kind) {
     if (!tg || !tg.HapticFeedback) return;
     if (kind === 'success' || kind === 'error' || kind === 'warning') tg.HapticFeedback.notificationOccurred(kind);
     else tg.HapticFeedback.impactOccurred(kind || 'light');
-  } catch (e) { /* noop */ }
+  } catch (e) {}
 }
 
-/* ================= ХРАНИЛИЩЕ ================= */
 const memStore = {};
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return memStore[k] || null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) { memStore[k] = v; } }
 };
 
-/* ================= СОСТОЯНИЕ ================= */
 function freshState() {
   const counters = { harvest: 0, water: 0, egg: 0, down: 0, milk: 0, truffle: 0, wool: 0, goatmilk: 0, earned: 0, animalsBought: 0 };
   const questTiers = {};
@@ -188,7 +183,7 @@ try {
       S.challengeCount = loaded.challengeCount || 0;
     }
   }
-} catch (e) { /* повреждённое сохранение */ }
+} catch (e) {}
 
 let dirty = false, syncTimer = null, lastSyncAt = 0;
 function save() {
@@ -199,7 +194,6 @@ function save() {
   syncTimer = setTimeout(syncToServer, 1200);
 }
 
-/* ================= СЕРВЕР ================= */
 function apiHeaders() {
   const h = { 'Content-Type': 'application/json' };
   if (inTelegram) h['X-Telegram-Init-Data'] = tg.initData;
@@ -215,7 +209,6 @@ async function apiFetch(path, opts, timeoutMs) {
     return await res.json();
   } finally { clearTimeout(t); }
 }
-/* Для первых запросов: Render может просыпаться ~минуту — ждём и повторяем. */
 async function wakeFetch(path, opts) {
   try {
     return await apiFetch(path, opts, 12000);
@@ -248,7 +241,7 @@ async function loadFromServer() {
       renderAll();
       toast('☁️ Прогресс загружен с сервера');
     } else { dirty = true; syncToServer(); }
-  } catch (e) { /* офлайн */ }
+  } catch (e) {}
 }
 
 const DEMO_FARMERS = [
@@ -277,7 +270,6 @@ function demoFarm(id) {
   return { id, name: farmer.name, level: farmer.level, plots, animals, demo: true };
 }
 
-/* ================= ЗВУК ================= */
 let audioCtx = null;
 function ac() {
   try {
@@ -329,7 +321,6 @@ const SFX = {
   click()   { beep(700, .04, 'square', .04); }
 };
 
-/* ---- Фоновая чиптюн-мелодия (оригинальный луп, WebAudio) ---- */
 const Music = {
   timer: null, step: 0, nextTime: 0,
   melody: [76, 79, 81, 79, 76, 72, 74, 76, 79, 81, 84, 81, 79, 76, 74, 72,
@@ -368,7 +359,6 @@ const Music = {
   }
 };
 
-/* ================= UI-ХЕЛПЕРЫ ================= */
 const $ = id => document.getElementById(id);
 function toast(msg, ms) {
   const root = $('toast-root');
@@ -404,7 +394,6 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-/* ================= МЕХАНИКА ================= */
 function regenWater() {
   const w = S.water;
   if (w.n >= WATER_MAX) { w.t = Date.now(); return; }
@@ -470,7 +459,6 @@ function gainXp(n) {
 }
 const questProgressValue = track => track.direct ? S.level : (S.counters[track.key] || 0);
 
-/* ---------- Действия ---------- */
 function tapPlot(i) {
   if (i >= plotsUnlocked(S.level)) {
     SFX.error(); haptic('warning');
@@ -631,7 +619,6 @@ function claimQuest(key) {
   save(); updateHud(); renderQuests();
 }
 
-/* ---------- Бонус дня ---------- */
 function dailyReady() {
   return Date.now() - (S.lastDaily || 0) >= DAILY_MS;
 }
@@ -669,7 +656,6 @@ function claimDaily() {
   openDaily();
 }
 
-/* ---------- Достижения ---------- */
 function openAchievements() {
   SFX.click();
   let html = '<h3>🏅 Достижения</h3><div class="hint">Выполняй задачи — получай монеты!</div>';
@@ -700,7 +686,6 @@ function claimAchievement(id) {
   openAchievements();
 }
 
-/* ---------- Подарки друзьям ---------- */
 function openGifts() {
   SFX.click();
   let html = '<h3>🎁 Подарки друзьям</h3>' +
@@ -738,7 +723,6 @@ function sendGift(friendId) {
   openGifts();
 }
 
-/* ================= РЕНДЕР ================= */
 function updateHud() {
   regenWater();
   const coinsEl = $('hud-coins'); if (coinsEl) coinsEl.textContent = S.coins;
@@ -867,7 +851,6 @@ function claimChallenge() {
   save(); updateHud(); renderQuests();
 }
 
-/* ---------- Друзья ---------- */
 let friendsCache = null, friendsOffline = false;
 async function renderFriends(force) {
   const list = $('friend-list');
@@ -984,7 +967,6 @@ async function petAnimal(id, idx) {
   } catch (e) { toast('Нужно подключение к серверу 🌐'); }
 }
 
-/* ---------- Модалки ---------- */
 function openSeedPicker(plotIdx) {
   SFX.click();
   let html = '<h3>🌱 Что посадим?</h3>';
@@ -1069,7 +1051,6 @@ function openBarn() {
   paintSprites($('modal-root'));
 }
 
-/* ---------- Анимированная панорама ---------- */
 function drawPanorama(now) {
   const c = $('panorama'), ctx = c.getContext('2d');
   const W = c.width, H = c.height;
@@ -1133,7 +1114,6 @@ function drawPanorama(now) {
   ctx.fillStyle = '#33291f'; ctx.fillRect(bfx, bfy - 1, 1, 2);
 }
 
-/* ================= ЦИКЛ ================= */
 function tick() {
   const now = Date.now();
   regenWater();
@@ -1171,7 +1151,6 @@ function renderAll() {
   updateHud(); renderFarm(); renderAnimals(); renderQuests();
 }
 
-/* ================= СОБЫТИЯ ================= */
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
@@ -1235,7 +1214,6 @@ document.addEventListener('pointerdown', function firstGesture() {
   Music.start();
 }, { once: true });
 
-/* ================= СТАРТ ================= */
 function init() {
   if (tg) {
     try {
@@ -1243,7 +1221,7 @@ function init() {
       if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
       if (tg.setHeaderColor) tg.setHeaderColor('#f4e4c1');
       if (tg.setBackgroundColor) tg.setBackgroundColor('#f4e4c1');
-    } catch (e) { /* noop */ }
+    } catch (e) {}
   }
   FarmSprites.drawSprite($('coin-icon').getContext('2d'), 'coin', 0, 0, 1);
   drawPanorama();
