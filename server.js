@@ -11,8 +11,7 @@ const BOT_TOKEN = process.env.BOT_TOKEN || '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'players.json');
-const PASTURE_BASE = 6;
-function pastureMax(state) { return PASTURE_BASE + ((state && state.upgrades && state.upgrades.barn) || 0); }
+const PASTURE_MAX = 8;
 const PET_FOLLOW_CHANCE = 0.05;
 const PET_COOLDOWN_MS = 5 * 60 * 1000;
 
@@ -68,7 +67,7 @@ function makeBot(id, name, level, xp, coins) {
     .slice(0, Math.min(PASTURE_MAX, level + 1)).map(type => ({ type, fedAt: rnd() < 0.5 ? now - 30000 : null, lastPetAt: 0 }));
   return {
     name, isBot: true, updatedAt: now,
-    state: { v: 1, name, coins, xp, level, plots, animals, barn: {}, counters: {}, questTiers: {}, upgrades: { fert: 0, can: 0, market: 0, barn: 0 }, water: { n: 20, t: now }, updatedAt: now }
+    state: { v: 1, name, coins, xp, level, plots, animals, barn: {}, counters: {}, questTiers: {}, upgrades: { fert: 0, can: 0, market: 0, barn: 0 }, water: { n: 20, t: now }, lastDaily: 0, achievementsClaimed: {}, giftsSent: {}, challenge: null, challengeCount: 0, updatedAt: now }
   };
 }
 const BOTS = [
@@ -105,7 +104,6 @@ function tendBots() {
       let elapsed = now - plot.plantedAt;
       if (plot.wateredAt) elapsed = (plot.wateredAt - plot.plantedAt) + 2 * (now - plot.wateredAt);
       if (elapsed >= growMs) {
-        // созрело: бот собирает и сажает заново
         if (Math.random() < 0.8) s.plots[i] = { crop: crops[Math.floor(Math.random() * crops.length)], plantedAt: now - Math.floor(Math.random() * growMs * 0.4), wateredAt: null };
       } else if (!plot.wateredAt && Math.random() < 0.35) {
         plot.wateredAt = now;
@@ -188,20 +186,20 @@ function sanitizeState(incoming, name) {
       const wateredAt = p.wateredAt ? clampInt(p.wateredAt, plantedAt, Date.now() + 60000) : null;
       return { crop: p.crop, plantedAt, wateredAt };
     }),
-    animals: (Array.isArray(s.animals) ? s.animals : []).slice(0, pastureMax(s))
+    animals: (Array.isArray(s.animals) ? s.animals : []).slice(0, PASTURE_MAX)
       .filter(a => a && ANIMAL_UNLOCK[a.type])
       .map(a => ({ type: a.type, fedAt: a.fedAt ? clampInt(a.fedAt, 0, Date.now() + 60000) : null, lastPetAt: clampInt(a.lastPetAt, 0, Date.now() + 60000) })),
     barn: {}, counters: {}, questTiers: {},
     upgrades: {},
     water: { n: clampInt((s.water || {}).n, 0, 20), t: clampInt((s.water || {}).t, 0, Date.now() + 60000) || Date.now() },
     muted: !!s.muted, music: s.music !== false,
+    lastDaily: clampInt(s.lastDaily || 0, 0, Date.now()),
+    achievementsClaimed: s.achievementsClaimed || {},
+    giftsSent: s.giftsSent || {},
+    challenge: s.challenge || null,
+    challengeCount: clampInt(s.challengeCount || 0, 0, 1e6),
     updatedAt: Date.now()
-   lastDaily: clampInt(s.lastDaily || 0, 0, Date.now()),
-  achievementsClaimed: s.achievementsClaimed || {},
-  giftsSent: s.giftsSent || {},
-  challenge: s.challenge || null,
-  challengeCount: clampInt(s.challengeCount || 0, 0, 1e6),
-     };
+  };
   while (clean.plots.length < 16) clean.plots.push(null);
   for (const k of Object.keys(ITEM_SELL)) clean.barn[k] = clampInt((s.barn || {})[k], 0, 1e6);
   for (const k of COUNTER_KEYS) clean.counters[k] = clampInt((s.counters || {})[k], 0, 1e9);
@@ -351,4 +349,3 @@ server.listen(PORT, '0.0.0.0', () => {
   const hasIndex = fs.existsSync(path.join(PUBLIC_DIR, 'index.html')) || fs.existsSync(path.join(__dirname, 'index.html'));
   if (!hasIndex) console.warn('⚠️  index.html не найден ни в public/, ни в корне.');
 });
-
