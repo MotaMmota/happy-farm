@@ -17,7 +17,6 @@ const PET_COOLDOWN_MS = 5 * 60 * 1000;
 
 if (!BOT_TOKEN) console.log('⚠️  BOT_TOKEN не задан — демо-режим (initData не проверяется).');
 
-/* ---------- Хранилище ---------- */
 let players = {};
 try {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -32,7 +31,6 @@ function persist() {
   }, 1500);
 }
 
-/* ---------- Справочники (синхронно с public/game.js) ---------- */
 const CROP_KEYS = ['wheat', 'carrot', 'tomato', 'corn', 'pumpkin', 'eggplant', 'strawberry', 'sunflower'];
 const CROP_UNLOCK = { wheat: 1, carrot: 2, tomato: 3, corn: 4, pumpkin: 5, eggplant: 6, strawberry: 7, sunflower: 8 };
 const CROP_GROW = { wheat: 20, carrot: 45, tomato: 90, corn: 130, pumpkin: 180, eggplant: 240, strawberry: 300, sunflower: 420 };
@@ -43,7 +41,6 @@ const ITEM_SELL = { wheat: 12, carrot: 30, tomato: 65, corn: 105, pumpkin: 160, 
 const COUNTER_KEYS = ['harvest', 'water', 'egg', 'down', 'milk', 'truffle', 'wool', 'goatmilk', 'earned', 'animalsBought'];
 const UPGRADE_MAX = { fert: 5, can: 4, market: 5, barn: 5 };
 
-/* ---------- Боты-фермеры ---------- */
 function seededRand(seedStr) {
   let seed = 0;
   for (const ch of seedStr) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
@@ -82,7 +79,6 @@ for (const [id, name, level, xp, coins] of BOTS) {
 }
 persist();
 
-/* Боты ухаживают за фермами: собирают созревшее, сажают новое, поливают, кормят. */
 let lastTend = 0;
 function tendBots() {
   const now = Date.now();
@@ -118,7 +114,6 @@ function tendBots() {
   persist();
 }
 
-/* ---------- Проверка Telegram initData ---------- */
 function validateInitData(initData) {
   if (!BOT_TOKEN || !initData) return null;
   try {
@@ -148,7 +143,6 @@ function identify(req, url) {
   return { id: 'dev-' + String(uid).slice(0, 40), name: 'Фермер', demo: true };
 }
 
-/* ---------- Публичная ферма ---------- */
 function publicFarm(id) {
   const p = players[id];
   if (!p) return null;
@@ -169,7 +163,6 @@ function publicFarm(id) {
 }
 const totalXp = s => { let t = s.xp || 0; for (let l = 1; l < (s.level || 1); l++) t += 50 * l; return t; };
 
-/* ---------- Санитизация состояния ---------- */
 function sanitizeState(incoming, name) {
   const s = incoming || {};
   const clampInt = (v, min, max) => Math.max(min, Math.min(max, Math.floor(Number(v) || 0)));
@@ -208,7 +201,6 @@ function sanitizeState(incoming, name) {
   return clean;
 }
 
-/* ---------- HTTP ---------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.mp3': 'audio/mpeg' };
 function sendJson(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -311,7 +303,6 @@ const server = http.createServer(async (req, res) => {
     }
     if (p.startsWith('/api/')) return sendJson(res, 404, { error: 'unknown endpoint' });
 
-    /* --- Статика --- */
     let rel;
     try { rel = decodeURIComponent(p === '/' ? '/index.html' : p); } catch (e) { rel = '/index.html'; }
     let filePath = null;
