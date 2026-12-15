@@ -10,27 +10,27 @@
 <body>
 <div id="app">
   <header>
-  <div class="title-row">
-    <div class="title">🌻 Весёлая ферма</div>
-    <div class="header-btns">
-      <button class="icon-btn" data-action="music" id="music-btn" title="Музыка">🎵</button>
-      <button class="icon-btn" data-action="mute" id="mute-btn" title="Звук">🔊</button>
+    <div class="title-row">
+      <div class="title">🌻 Весёлая ферма</div>
+      <div class="header-btns">
+        <button class="icon-btn" data-action="music" id="music-btn" title="Музыка">🎵</button>
+        <button class="icon-btn" data-action="mute" id="mute-btn" title="Звук">🔊</button>
+      </div>
     </div>
-  </div>
-  <div class="hud">
-    <div class="who">
-      <div class="name"><span class="lvl-badge" id="hud-level">ур. 1</span><span id="hud-name">Фермер</span></div>
-      <div class="xp-bar"><div class="xp-fill" id="hud-xp"></div></div>
+    <div class="hud">
+      <div class="who">
+        <div class="name"><span class="lvl-badge" id="hud-level">ур. 1</span><span id="hud-name">Фермер</span></div>
+        <div class="xp-bar"><div class="xp-fill" id="hud-xp"></div></div>
+      </div>
+      <div class="coins-chip"><canvas id="coin-icon" width="16" height="16"></canvas><span id="hud-coins">0</span></div>
+      <div class="water-chip" id="hud-water">💧 20/20</div>
     </div>
-    <div class="coins-chip"><canvas id="coin-icon" width="16" height="16"></canvas><span id="hud-coins">0</span></div>
-    <div class="water-chip" id="hud-water">💧 20/20</div>
-  </div>
-  <div class="daily-row">
-    <button class="btn small green" data-action="open-daily" id="daily-btn">🎁 Бонус дня</button>
-    <button class="btn small plain" data-action="open-achievements">🏅 Достижения</button>
-    <button class="btn small plain" data-action="open-gifts">🎁 Подарки</button>
-  </div>
-</header>
+    <div class="daily-row">
+      <button class="btn small green" data-action="open-daily" id="daily-btn">🎁 Бонус дня</button>
+      <button class="btn small plain" data-action="open-achievements">🏅 Достижения</button>
+      <button class="btn small plain" data-action="open-gifts">🎁 Подарки</button>
+    </div>
+  </header>
   <canvas id="panorama" width="176" height="44"></canvas>
   <main>
     <section class="tab active" id="tab-farm">
