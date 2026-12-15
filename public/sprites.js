@@ -376,7 +376,6 @@ const SPRITES = {
   ]
 };
 
-/* Рисует спрайт на canvas-контексте в точке (x,y) с масштабом scale. */
 function drawSprite(ctx, name, x, y, scale, palOverride) {
   const rows = SPRITES[name];
   if (!rows) return;
@@ -394,7 +393,6 @@ function drawSprite(ctx, name, x, y, scale, palOverride) {
   }
 }
 
-/* Грядка 16×16: сухая или политая земля с бороздами. */
 function drawSoil(ctx, x, y, scale, wet) {
   const c = wet
     ? { edge: '#3f2814', base: '#5f3d1e', furrow: '#4a2f16', light: '#75502a' }
