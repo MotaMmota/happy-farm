@@ -376,7 +376,9 @@ function openModal(html) {
 }
 function closeModal() { const r = $('modal-root'); r.classList.remove('open'); r.innerHTML = ''; }
 function spriteHTML(name, cls) {
-  return '<canvas width="16" height="16" data-sprite="' + name + '"' + (cls ? ' class="' + cls + '"' : '') + '></canvas>';
+  const isCrop = Object.values(CROPS).some(crop => crop.sprite === name);
+  const size = isCrop ? 64 : 16;
+  return '<canvas width="' + size + '" height="' + size + '" data-sprite="' + name + '"' + (cls ? ' class="' + cls + '"' : '') + '></canvas>';
 }
 function paintSprites(container) {
   (container || document).querySelectorAll('canvas[data-sprite]').forEach(c => {

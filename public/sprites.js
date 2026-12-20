@@ -380,7 +380,8 @@ function drawSprite(ctx, name, x, y, scale, palOverride) {
   const image = CROP_SPRITES[name];
   if (image && image.complete && image.naturalWidth) {
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(image, x, y, 64 * scale, 64 * scale);
+    // Спрайт PNG занимает весь холст. Превью магазина уменьшается через CSS.
+    ctx.drawImage(image, x, y, ctx.canvas.width, ctx.canvas.height);
     return;
   }
   const rows = SPRITES[name];
