@@ -47,6 +47,18 @@ function inline(html, re, replacement, label) {
 let html = readPub('index.html');
 const css = readPub('style.css');
 const sprites = readPub('sprites.js');
+const bedPng = fs.readFileSync(path.join(PUB, 'sprites', 'empty-bed-pilot.png')).toString('base64');
+let spritesWithImages = sprites.replace(
+  'sprites/empty-bed-pilot.png',
+  'data:image/png;base64,' + bedPng
+);
+for (const crop of ['wheat', 'carrot', 'tomato', 'corn', 'pumpkin', 'eggplant', 'strawberry', 'sunflower']) {
+  const png = fs.readFileSync(path.join(PUB, 'sprites', 'crops', crop + '.png')).toString('base64');
+  spritesWithImages = spritesWithImages.replace(
+    `sprites/crops/${crop}.png`,
+    'data:image/png;base64,' + png
+  );
+}
 const game = readPub('game.js');
 
 html = inline(
@@ -59,7 +71,7 @@ html = inline(
 html = inline(
   html,
   /<script[^>]*src=["']sprites\.js["'][^>]*>\s*<\/script>/i,
-  '<script>\n' + escapeJs(sprites) + '\n</script>',
+  '<script>\n' + escapeJs(spritesWithImages) + '\n</script>',
   '<script src="sprites.js"></script>'
 );
 

@@ -377,6 +377,12 @@ const SPRITES = {
 };
 
 function drawSprite(ctx, name, x, y, scale, palOverride) {
+  const image = CROP_SPRITES[name];
+  if (image && image.complete && image.naturalWidth) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(image, x, y, 64 * scale, 64 * scale);
+    return;
+  }
   const rows = SPRITES[name];
   if (!rows) return;
   const pal = palOverride ? Object.assign({}, PAL, palOverride) : PAL;
@@ -393,21 +399,39 @@ function drawSprite(ctx, name, x, y, scale, palOverride) {
   }
 }
 
+const CROP_SPRITES = {};
+['wheat', 'carrot', 'tomato', 'corn', 'pumpkin', 'eggplant', 'strawberry', 'sunflower'].forEach(name => {
+  const image = new Image();
+  image.onload = () => {
+    if (typeof window !== 'undefined') {
+      if (typeof window.renderFarm === 'function') window.renderFarm();
+      if (typeof window.paintSprites === 'function') {
+        document.querySelectorAll(`canvas[data-sprite="${name}"]`).forEach(canvas => {
+          canvas.dataset.painted = '';
+        });
+        window.paintSprites(document);
+      }
+    }
+  };
+  image.src = `sprites/crops/${name}.png`;
+  CROP_SPRITES[name] = image;
+});
+
+// Одобренный чистовик хранится отдельным PNG.
+const EMPTY_BED = new Image();
+EMPTY_BED.onload = () => {
+  if (typeof window !== "undefined" && typeof window.renderFarm === "function") window.renderFarm();
+};
+EMPTY_BED.src = "sprites/empty-bed-pilot.png";
+
 function drawSoil(ctx, x, y, scale, wet) {
-  const c = wet
-    ? { edge: '#3f2814', base: '#5f3d1e', furrow: '#4a2f16', light: '#75502a' }
-    : { edge: '#5b3a29', base: '#8a5a2b', furrow: '#6e441f', light: '#a06c35' };
-  ctx.fillStyle = c.edge;
-  ctx.fillRect(x, y, 16 * scale, 16 * scale);
-  ctx.fillStyle = c.base;
-  ctx.fillRect(x + scale, y + scale, 14 * scale, 14 * scale);
-  ctx.fillStyle = c.furrow;
-  for (let ry = 3; ry <= 13; ry += 3) {
-    ctx.fillRect(x + 2 * scale, y + ry * scale, 12 * scale, scale);
+  if (!EMPTY_BED.complete || !EMPTY_BED.naturalWidth) return;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(EMPTY_BED, x, y, 64 * scale, 64 * scale);
+  if (wet) {
+    ctx.fillStyle = "rgba(63, 35, 18, 0.28)";
+    ctx.fillRect(x + 7 * scale, y + 8 * scale, 50 * scale, 47 * scale);
   }
-  ctx.fillStyle = c.light;
-  const dots = [[2, 2], [6, 5], [11, 2], [13, 8], [4, 11], [9, 14], [13, 12], [2, 8]];
-  for (const [dx, dy] of dots) ctx.fillRect(x + dx * scale, y + dy * scale, scale, scale);
 }
 
 const api = { PAL, SPRITES, drawSprite, drawSoil };

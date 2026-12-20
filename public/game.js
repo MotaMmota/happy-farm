@@ -383,9 +383,9 @@ function paintSprites(container) {
     const isPlot = c.closest('.plot');
     if (c.dataset.painted && !isPlot) return;
     const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, 16, 16);
+    ctx.clearRect(0, 0, c.width, c.height);
     if (c.dataset.soil) FarmSprites.drawSoil(ctx, 0, 0, 1, c.dataset.soil === 'wet');
-    FarmSprites.drawSprite(ctx, c.dataset.sprite, 0, 0, 1);
+    FarmSprites.drawSprite(ctx, c.dataset.sprite, 0, 0, isPlot ? 4 : 1);
     c.dataset.painted = '1';
   });
 }
@@ -745,6 +745,7 @@ function renderPlot(i) {
   const canvas = el.querySelector('canvas');
   const ctx = canvas.getContext('2d');
   canvas.dataset.painted = '';
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   const unlocked = i < plotsUnlocked(S.level);
   const plot = S.plots[i];
   el.classList.toggle('locked', !unlocked);
@@ -752,7 +753,7 @@ function renderPlot(i) {
   if (!unlocked) {
     sig = 'locked';
     FarmSprites.drawSoil(ctx, 0, 0, 1, false);
-    FarmSprites.drawSprite(ctx, 'lock', 0, 0, 1);
+    FarmSprites.drawSprite(ctx, 'lock', 0, 0, 4);
     lvlReq = '<div class="lvl-req">ур. ' + Math.ceil((i - 3) / 2) + '</div>';
   } else if (!plot) {
     sig = 'empty';
@@ -762,7 +763,7 @@ function renderPlot(i) {
     const p = cropProgress(plot, Date.now());
     sig = plot.crop + ':' + p.stage + ':' + (plot.wateredAt ? 'w' : 'd') + ':' + (p.ready ? 'r' : 'g');
     FarmSprites.drawSoil(ctx, 0, 0, 1, !!plot.wateredAt);
-    FarmSprites.drawSprite(ctx, p.stage === 0 ? 'sprout' : (p.stage === 1 ? 'bush' : CROPS[plot.crop].sprite), 0, 0, 1);
+    FarmSprites.drawSprite(ctx, p.stage === 0 ? 'sprout' : (p.stage === 1 ? 'bush' : CROPS[plot.crop].sprite), 0, 0, 4);
     if (p.ready) badge = '<div class="badge">❗</div>';
     else if (plot.wateredAt) badge = '<div class="badge">💧</div>';
     bar = '<div class="bar"><i id="plotbar-' + i + '" style="width:' + Math.round(p.frac * 100) + '%"></i></div>';
@@ -778,7 +779,7 @@ function renderFarm() {
   if (!grid.children.length) {
     let html = '';
     for (let i = 0; i < TOTAL_PLOTS; i++) {
-      html += '<div class="plot" id="plot-' + i + '" data-action="plot" data-idx="' + i + '"><canvas width="16" height="16"></canvas></div>';
+      html += '<div class="plot" id="plot-' + i + '" data-action="plot" data-idx="' + i + '"><canvas width="64" height="64"></canvas></div>';
     }
     grid.innerHTML = html;
   }
@@ -894,7 +895,7 @@ async function visitFarm(id) {
   farm.plots.forEach((p, i) => {
     const unlocked = i < plotsUnlocked(farm.level);
     const spriteName = !unlocked ? 'lock' : p ? (p.ready ? CROPS[p.crop].sprite : (p.stage === 0 ? 'sprout' : 'bush')) : 'none';
-    const inner = '<canvas width="16" height="16" data-sprite="' + spriteName +
+    const inner = '<canvas width="64" height="64" data-sprite="' + spriteName +
       '" data-soil="' + (p && p.watered ? 'wet' : 'dry') + '"></canvas>';
     const canHelp = p && p.growing && !p.watered && !farm.demo;
     html += '<div class="plot' + (!unlocked ? ' locked' : '') + (canHelp ? ' helpable' : '') + '"' +
