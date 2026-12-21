@@ -1053,67 +1053,355 @@ function openBarn() {
   paintSprites($('modal-root'));
 }
 
-function drawPanorama(now) {
-  const c = $('panorama'), ctx = c.getContext('2d');
-  const W = c.width, H = c.height;
-  const t = now || Date.now();
-  ctx.fillStyle = '#9fd8ef'; ctx.fillRect(0, 0, W, H - 10);
-  ctx.fillStyle = '#bfe6f5'; ctx.fillRect(0, 0, W, 8);
-  ctx.fillStyle = '#f2c94c'; ctx.fillRect(8, 4, 8, 8);
-  ctx.fillStyle = '#d9a520';
-  const rayPhase = Math.floor(t / 600) % 2;
-  ctx.fillRect(11, 1, 2, 2); ctx.fillRect(11, 13, 2, 2); ctx.fillRect(4, 7, 2, 2); ctx.fillRect(18, 7, 2, 2);
-  if (rayPhase) { ctx.fillRect(5, 2, 2, 2); ctx.fillRect(17, 2, 2, 2); ctx.fillRect(5, 12, 2, 2); ctx.fillRect(17, 12, 2, 2); }
-  ctx.fillStyle = '#f7f3e8';
-  const clouds = [[34, 6, 16, 0.004], [90, 10, 20, 0.0025], [140, 5, 14, 0.005]];
-  for (const [bx, by, bw, sp] of clouds) {
-    const x = Math.round(((bx + t * sp) % (W + 30)) - 15);
-    ctx.fillRect(x, by, bw, 4); ctx.fillRect(x + 4, by - 2, bw - 8, 2);
+/* Панорама 192×48. Координаты и размеры заданы в пикселях рисунка.
+   Неподвижные детали рисуем один раз на прозрачном слое. */
+function startPanorama() {
+  const canvas = $('panorama'), ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const land = document.createElement('canvas');
+  land.width = W;
+  land.height = H;
+  const scene = land.getContext('2d');
+
+  // Периоды в секундах. Скорости облаков указаны в пикселях в секунду.
+  const timing = { rays: 5, smoke: 3.6, breeze: 4.8, flight: 12, flap: 0.72 };
+  const clouds = [[39, 5, 1.7], [96, 10, 1.1], [174, 4, 1.7]];
+  // Палитра от тени к свету. Цифры в рисунках задают номер оттенка с нуля.
+  const roof = ['#572a29', '#882e30', '#b63432', '#da4835', '#f26742', '#ffac62'];
+  const petals = ['#ff7552', '#ffde43', '#fff8d7'];
+  const sky = ['#83c8ed', '#9eddf3', '#bfebf1', '#fff1c8'];
+  const wood = ['#513024', '#7b482b', '#a76534', '#d5924a', '#ffce79'];
+  const leaf = ['#294e3d', '#34704a', '#539348', '#85b943', '#b6d84e', '#e3e76a'];
+
+  // Рисунки по строкам, точка оставляет фон прозрачным.
+  function stamp(target, x, y, rows, colors) {
+    rows.forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) {
+        if (row[i] === '.') continue;
+        target.fillStyle = colors[row[i]];
+        target.fillRect(x + i, y + j, 1, 1);
+      }
+    });
   }
-  ctx.fillStyle = '#6ab04c'; ctx.fillRect(0, H - 10, W, 10);
-  ctx.fillStyle = '#59c135';
-  for (let x = 0; x < W; x += 4) ctx.fillRect(x, H - 10, 2, 2);
-  const sway = Math.round(Math.sin(t / 900));
-  ctx.fillStyle = '#7a4a21'; ctx.fillRect(24, H - 22, 4, 12);
-  ctx.fillStyle = '#265c42'; ctx.fillRect(16 + sway, H - 34, 20, 12);
-  ctx.fillStyle = '#3e8948'; ctx.fillRect(18 + sway, H - 36, 16, 10);
-  ctx.fillStyle = '#59c135'; ctx.fillRect(20 + sway, H - 34, 6, 4);
-  const hx = 118, gy = H - 10;
-  ctx.fillStyle = '#a32626';
-  ctx.fillRect(hx + 2, gy - 16, 26, 4);
-  ctx.fillRect(hx + 5, gy - 20, 20, 4);
-  ctx.fillRect(hx + 9, gy - 23, 12, 3);
-  ctx.fillStyle = '#d93b3b'; ctx.fillRect(hx + 9, gy - 23, 12, 1);
-  ctx.fillStyle = '#f4e4c1'; ctx.fillRect(hx + 4, gy - 12, 22, 12);
-  ctx.fillStyle = '#5b3a29'; ctx.fillRect(hx + 4, gy - 12, 22, 1);
-  ctx.fillStyle = '#7a4a21'; ctx.fillRect(hx + 8, gy - 8, 6, 8);
-  ctx.fillStyle = '#4aa3e0'; ctx.fillRect(hx + 18, gy - 9, 5, 5);
-  ctx.fillStyle = '#f7f3e8'; ctx.fillRect(hx + 20, gy - 9, 1, 5); ctx.fillRect(hx + 18, gy - 7, 5, 1);
-  ctx.fillStyle = '#8f897c'; ctx.fillRect(hx + 22, gy - 26, 4, 7);
-  ctx.fillStyle = 'rgba(247,243,232,0.85)';
-  for (let i = 0; i < 3; i++) {
-    const ph = ((t / 900) + i / 3) % 1;
-    const sx = hx + 23 + Math.round(Math.sin(ph * 6 + i) * 2);
-    const sy = gy - 28 - Math.round(ph * 12);
-    const sz = ph < 0.5 ? 2 : 3;
-    ctx.fillRect(sx, sy, sz, sz);
+  function box(x, y, w, h, color) {
+    scene.fillStyle = color;
+    scene.fillRect(x, y, w, h);
   }
-  ctx.fillStyle = '#a06c35';
-  for (let x = 40; x < 112; x += 8) ctx.fillRect(x, H - 17, 3, 8);
-  ctx.fillRect(40, H - 15, 72, 2);
-  const flowers = [[6, H - 6, '#d93b3b'], [14, H - 4, '#f2c94c'], [56, H - 5, '#e89ab0'], [76, H - 4, '#d93b3b'], [100, H - 6, '#f2c94c'], [150, H - 5, '#e89ab0'], [166, H - 4, '#d93b3b']];
-  flowers.forEach(([x, y, col], i) => {
-    const sw = Math.round(Math.sin(t / 700 + i));
-    ctx.fillStyle = '#3e8948'; ctx.fillRect(x + 1, y, 1, 3);
-    ctx.fillStyle = col; ctx.fillRect(x + sw, y - 2, 3, 2);
-  });
-  const bfx = Math.round(50 + 34 * Math.sin(t / 2100));
-  const bfy = Math.round(24 + 5 * Math.sin(t / 800));
-  const flap = Math.floor(t / 180) % 2;
-  ctx.fillStyle = '#e89ab0';
-  if (flap) { ctx.fillRect(bfx - 2, bfy - 1, 2, 2); ctx.fillRect(bfx + 1, bfy - 1, 2, 2); }
-  else { ctx.fillRect(bfx - 1, bfy - 2, 1, 3); ctx.fillRect(bfx + 1, bfy - 2, 1, 3); }
-  ctx.fillStyle = '#33291f'; ctx.fillRect(bfx, bfy - 1, 1, 2);
+  function ridge(color, points) {
+    // Каждая пара задаёт начало следующей ступеньки силуэта (x, y).
+    for (let i = 0; i < points.length; i += 2) {
+      const x = points[i], y = points[i + 1];
+      box(x, y, (points[i + 2] || W) - x, H - y, color);
+    }
+  }
+
+  function meadow() {
+    // Дальние холмы, перелески и светлая кромка поля.
+    ridge('#95c9b5', [0, 20, 9, 19, 34, 22, 52, 23, 64, 22, 71, 20, 78, 19, 86, 18, 94, 19,
+      100, 20, 106, 22, 114, 23, 145, 22, 164, 21, 174, 19, 182, 18, 188, 19]);
+    ridge('#72b399', [0, 21, 15, 23, 38, 25, 50, 26, 73, 25, 86, 24, 93, 23, 102, 21,
+      110, 20, 119, 19, 126, 20, 133, 22, 151, 25, 169, 24, 184, 22, 189, 21]);
+    ridge('#accf69', [0, 25, 14, 26, 44, 28, 67, 27, 85, 26, 102, 25, 121, 24, 147, 28, 176, 26, 186, 25]);
+    for (const [x, y] of [[0, 21], [5, 20], [10, 23], [52, 25], [57, 24], [62, 25],
+      [97, 23], [101, 21], [105, 22], [113, 20], [119, 18], [124, 21], [172, 22], [178, 21], [188, 22]]) {
+      box(x, y + 2, 6, 5, '#52977a');
+      box(x + 1, y + 1, 4, 3, '#52977a');
+      box(x + 2, y, 2, 2, '#71ac70');
+      box(x, y + 2, 3, 1, '#71ac70');
+    }
+    ridge('#dce675', [0, 28, 43, 29, 65, 28, 95, 27, 113, 29, 159, 30, 180, 29]);
+    ridge('#9dc94e', [0, 30, 64, 31, 87, 30, 100, 29, 114, 31, 152, 32, 176, 30]);
+    // Два коротких рядка за оградой.
+    for (const [x, y, count] of [[66, 29, 5], [59, 32, 7]]) {
+      box(x, y, count * 6, 2, '#865031');
+      box(x + 1, y, count * 6 - 2, 1, '#c78643');
+      for (let i = 0; i < count; i++) {
+        stamp(scene, x + 1 + i * 6, y - 2, ['...3', '32.2', '.21.', '..0.'], leaf);
+      }
+    }
+    ridge('#83b842', [0, 34, 24, 36, 57, 37, 91, 36, 121, 35, 151, 37, 167, 36, 181, 34]);
+    ridge('#a9ce4f', [0, 41, 12, 40, 35, 42, 62, 41, 82, 42, 104, 41, 120, 40, 164, 41, 180, 39]);
+    ridge('#87ba40', [0, 44, 13, 45, 28, 46, 39, 45, 50, 46, 65, 44, 78, 45, 97, 46,
+      108, 44, 120, 45, 151, 46, 170, 44, 184, 45]);
+    for (const [x, y] of [[1, 38], [15, 43], [33, 45], [48, 44], [60, 46], [72, 42], [95, 44],
+      [106, 47], [114, 42], [150, 44], [166, 46], [181, 42], [189, 44]]) {
+      box(x, y, 4, 1, '#cadd5c');
+      box(x + 5, y - 1, 2, 1, '#cadd5c');
+      box(x + 2, y + 1, 1, 1, '#659940');
+    }
+    // Тропинка от порога.
+    for (let i = 0; i < 7; i++) {
+      const x = 132 - Math.floor(i * i / 3);
+      box(x - 1, 41 + i, 9 + i * 2, 1, '#c4944c');
+      box(x, 41 + i, 7 + i * 2, 1, '#f4d37e');
+    }
+    box(130, 44, 3, 1, '#e2af62');
+    box(134, 46, 4, 1, '#ffe8a0');
+    box(126, 47, 2, 1, '#e2af62');
+  }
+
+  function fence() {
+    box(42, 40, 77, 1, '#6c9e39');
+    for (const y of [34, 38]) {
+      box(40, y, 79, 3, wood[1]);
+      box(40, y, 79, 1, wood[4]);
+      box(40, y + 1, 79, 1, wood[3]);
+      for (let x = 43; x < 118; x += 14) {
+        box(x + 3, y + 1, 3, 1, wood[2]);
+        box(x + 9, y, 2, 1, wood[3]);
+      }
+    }
+    for (let i = 0; i < 6; i++) {
+      const x = 42 + i * 14, y = 31 + (i % 3 === 1 ? 1 : 0);
+      box(x, y, 4, 42-y, wood[0]);
+      box(x, y + 1, 3, 40-y, wood[2]);
+      box(x, y + 1, 1, 39-y, wood[4]);
+      box(x, y, 3, 1, wood[3]);
+      box(x + 1, y - 1, 2, 1, wood[1]);
+      box(x + 1, 35, 1, 1, wood[0]);
+      box(x + 1, 37+i%2, 1, 2, wood[1]);
+      box(x + 2, 41, 4, 1, '#699738');
+    }
+  }
+
+  function tree() {
+    box(13, 40, 31, 2, '#629438');
+    box(21, 41, 17, 2, '#629438');
+    stamp(scene, 18, 24, [
+      '00....0000......00', '030..03210....0020', '.030.03210...0320.',
+      '..03003210..0320..', '...033321000320...', '....0433211220....',
+      '.....04332210.....', '......032210......', '......032110......',
+      '......042110......', '......043120......', '......032120......',
+      '.....0432110......', '.....03211120.....', '....0432101200....',
+      '...032310012210...', '..0022100..01100..'
+    ], wood);
+    const bough = [
+      '.....00000.....',
+      '...004444400...',
+      '..04454544330..',
+      '..05444333320..',
+      '.0443333323320.',
+      '043334332223320',
+      '033343222123220',
+      '023322233222110',
+      '.0222232211110.',
+      '.012112211210..',
+      '..0011111100...',
+      '....000000.....'
+    ];
+    // Нижние ветви в тени, верхушки на свету.
+    const shade = [leaf[0], leaf[1], leaf[1], leaf[2], leaf[3], leaf[4]];
+    for (const [x, y] of [[11, 18], [29, 17], [20, 19], [15, 12], [26, 11], [21, 8]]) {
+      stamp(scene, x, y, bough, shade);
+    }
+    for (const [x, y] of [[12, 16], [28, 15], [17, 11], [23, 8], [21, 16]]) {
+      stamp(scene, x, y, bough, leaf);
+    }
+  }
+
+  function bush(x, y) {
+    stamp(scene, x, y, [
+      '......1111....', '....1144431...', '...144333321..', '..1433232221..',
+      '.143222133321.', '13223222232221', '12221221222111', '.1111111111...'
+    ], leaf);
+  }
+
+  function cottage() {
+    const cream = '#fff0bd', plaster = '#ffdb91', shadow = '#cb8148';
+    box(122, 40, 49, 2, '#588139');
+    box(146, 42, 19, 1, '#699738');
+    // Труба с кирпичным оголовком.
+    stamp(scene, 156, 8, [
+      '0000000', '0444330', '0111110', '.03220.', '.02210.', '.03320.', '.02110.', '.02210.', '.03210.', '.02210.'
+    ], [wood[0], wood[1], '#a94e37', '#df7344', '#ffa259']);
+    // Светлый фасад и стена под свесом.
+    box(125, 23, 41, 18, wood[0]);
+    box(126, 24, 39, 15, plaster);
+    box(145, 24, 20, 4, shadow);
+    box(145, 28, 20, 1, '#edac61');
+    box(126, 39, 39, 1, wood[2]);
+    for (const x of [126, 144, 163]) {
+      box(x, 26, 2, 13, wood[1]);
+      box(x, 28, 1, 11, wood[3]);
+    }
+    box(146, 34, 2, 1, '#efb366');
+    box(161, 36, 2, 1, '#efb366');
+    // Скаты. Каждый ряд черепицы сдвинут относительно предыдущего.
+    for (let i = 0; i < 14; i++) {
+      const x = 135 + i, y = 11 + i;
+      box(x, y, 21, 1, roof[0]);
+      box(x + 1, y, 19, 1, roof[i < 5 ? 4 : 3]);
+      if (i % 3 === 1) box(x + 1, y, 19, 1, roof[i < 5 ? 3 : 2]);
+      for (let j = 3 + (i % 6 < 3 ? 0 : 2); j < 19; j += 5) {
+        box(x+j, y, 1, 1, roof[i % 3 === 1 ? 2 : 3]);
+        if (i % 3 === 2) box(x+j + 1, y, 2, 1, roof[i < 6 ? 5 : 4]);
+      }
+    }
+    box(135, 10, 21, 1, roof[0]);
+    box(135, 11, 20, 1, roof[5]);
+    box(146, 23, 23, 2, roof[1]);
+    box(146, 25, 22, 1, roof[0]);
+    for (let x = 148; x < 166; x += 4) box(x, 23, 2, 1, roof[2]);
+    // Фронтон, тёмная кромка и солнечный блик вдоль левого ската.
+    for (let i = 0; i <= 13; i++) {
+      const x = 135 - i, y = 11 + i;
+      box(x - 1, y, 2*i + 3, 1, roof[0]);
+      box(x, y, 2*i + 1, 1, roof[3]);
+      box(x, y, 1, 1, roof[5]);
+      if (i >= 2) box(x + 1, y, 2*i - 1, 1, wood[0]);
+      if (i >= 4) box(x + 2, y, 2*i - 3, 1, shadow);
+      if (i >= 5) box(x + 4, y, 2*i - 7, 1, cream);
+    }
+    box(121, 25, 5, 1, wood[0]);
+    box(145, 25, 5, 1, wood[0]);
+    box(128, 25, 16, 14, cream);
+    box(128, 25, 15, 1, wood[2]);
+    box(128, 26, 15, 1, plaster);
+    stamp(scene, 133, 19, ['.000.', '03110', '03120', '03120', '00000'], wood);
+    // Деревянная дверь, ручка и каменные ступени.
+    stamp(scene, 130, 28, [
+      '.0000000000.', '014444443310', '013222222310', '013111111310',
+      '013323232310', '013323232310', '013323232310', '013323254310',
+      '013323232310', '013323232310', '013111111310', '010000000010',
+      '066666666660', '077777777770'
+    ], [...wood, '#ffec86', '#f8ce90', '#aa7353']);
+    box(129, 42, 14, 1, wood[0]);
+    box(130, 42, 12, 1, '#df9f65');
+    // Окно с отражением неба, ставнями и выступающим подоконником.
+    stamp(scene, 148, 29, [
+      '..0000000000..', '11043344334011', '3104ab44ab4031', '2104bb44bb4021',
+      '31044444444031', '2104bc44bc4021', '3104cc44cc4031', '11000000000011',
+      '.044444444440.', '..1111111111..'
+    ], {...wood, a:'#f3ffff', b:'#83d6e8', c:'#4088ab'});
+  }
+
+  meadow();
+  for (const x of [-4, 5, 113, 161, 176, 184]) bush(x, x === 176 ? 29 : 31);
+  fence();
+  tree();
+  cottage();
+  bush(115, 34);
+  bush(166, 33);
+  for (const [x, y] of [[0, 36], [11, 37], [28, 38], [38, 39], [61, 39], [87, 40], [119, 37], [159, 37], [176, 36], [185, 35]]) {
+    stamp(scene, x, y, ['.4...3..', '.34.32.3', '2.323.32', '.212222.', '..1111..'], leaf);
+  }
+
+  function sun(t) {
+    ctx.fillStyle = '#ffdb69';
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      const pulse = Math.sin(t * 2 * Math.PI / timing.rays + i * Math.PI / 2);
+      const dx = Math.cos(angle), dy = Math.sin(angle);
+      ctx.fillRect(10 + Math.round(7.5 * dx), 9 + Math.round(7.5 * dy), 2, 2);
+      ctx.globalAlpha = 0.55 + 0.4 * pulse;
+      ctx.fillRect(10 + Math.round(9 * dx), 9 + Math.round(9 * dy), 2, 2);
+      ctx.globalAlpha = 1;
+    }
+    stamp(ctx, 6, 5, [
+      '...1111...', '.11222211.', '.12222221.', '1222222221', '1222222221',
+      '1222222221', '1222222221', '.12222221.', '.01111110.', '...0000...'
+    ], ['#ffac40', '#ffdb51', '#fff495']);
+  }
+
+  function drawSky(t) {
+    for (const [i, y] of [0, 8, 15, 21].entries()) {
+      ctx.fillStyle = sky[i];
+      ctx.fillRect(0, y, W, H-y);
+    }
+    for (const [i, [start, y, speed]] of clouds.entries()) {
+      const x = Math.round((start + 32 + t * speed) % (W + 32)) - 32;
+      ctx.fillStyle = '#fff9e6';
+      if (i === 2) {
+        ctx.fillRect(x, y + 3, 17, 2);
+        ctx.fillRect(x + 4, y + 1, 11, 2);
+        ctx.fillRect(x + 8, y, 5, 1);
+        ctx.fillStyle = '#dbf0ee';
+        ctx.fillRect(x + 3, y + 5, 12, 1);
+        continue;
+      }
+      ctx.fillRect(x, y + 3, 25, 2);
+      ctx.fillRect(x + 3, y + 1, 16, 2);
+      ctx.fillRect(x + 7, y - 1, 8, 2);
+      if (i === 1) ctx.fillRect(x + 16, y, 5, 3);
+      ctx.fillRect(x + 5, y, 12, 1);
+      ctx.fillRect(x + 17, y + 2, 5, 1);
+      ctx.fillRect(x + 28, y + 4, 3, 1);
+      ctx.fillStyle = '#dbf0ee';
+      ctx.fillRect(x + 2, y + 5, 22, 1);
+      ctx.fillRect(x + 17, y + 4, 8, 1);
+    }
+    sun(t);
+  }
+
+  function smoke(t) {
+    for (let i = 0; i < 3; i++) {
+      const p = (t / timing.smoke + i / 3) % 1;
+      const x = 158 + Math.round(4 * p + 10 * p * p);
+      const y = 7 - Math.round(8 * p);
+      const size = 2 + Math.round(4 * p);
+      ctx.globalAlpha = Math.min(1, p * 10) * Math.max(0, 1 - 1.3 * p * p);
+      ctx.fillStyle = '#758da1';
+      ctx.fillRect(x, y - 1, size + 1, 2);
+      ctx.fillStyle = '#fffcf0';
+      ctx.fillRect(x - 1, y - 1, size + 1, 1);
+      ctx.fillRect(x, y - 2, size - 1, 1);
+      if (p > 0.3) ctx.fillRect(x - 1, y, size - 1, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  const flowers = [[4, 45, 0], [11, 47, 1], [35, 45, 2], [57, 46, 2], [81, 47, 0],
+    [104, 45, 1], [109, 47, 1], [156, 46, 2], [178, 47, 0], [186, 44, 1]];
+  function breeze(t) {
+    const wind = t * 2 * Math.PI / timing.breeze;
+    // Шевелятся лишь кончики веток, ствол и основание кроны остаются на месте.
+    for (const [x, y] of [[11, 21], [16, 15], [29, 10], [39, 18], [36, 25]]) {
+      const dx = Math.round(Math.sin(wind - x / 15));
+      stamp(ctx, x + dx, y, ['43.', '.32'], leaf);
+    }
+    for (const [x, y, tint] of flowers) {
+      const dx = Math.round(Math.sin(wind - x / 15));
+      ctx.fillStyle = leaf[1];
+      ctx.fillRect(x, y - 3, 1, 4);
+      ctx.fillRect(x + 1, y - 2, 1, 1);
+      ctx.fillStyle = leaf[2];
+      ctx.fillRect(x - 2, y - 2, 2, 1);
+      ctx.fillRect(x + dx, y - 4, 1, 2);
+      ctx.fillStyle = ['#c03734', '#d28822', '#da6273'][tint];
+      ctx.fillRect(x + dx-1, y - 5, 3, 2);
+      ctx.fillStyle = petals[tint];
+      ctx.fillRect(x + dx-1, y - 6, 1, 2);
+      ctx.fillRect(x + dx+1, y - 6, 1, 2);
+      ctx.fillStyle = '#fff4a8';
+      ctx.fillRect(x + dx, y - 5, 1, 1);
+    }
+  }
+
+  const wings = [
+    ['00...00', '021.120', '0110110', '.10001.', '.01.10.'],
+    ['.0...0.', '.21.12.', '.01010.', '..101..', '..0.0..'],
+    ['..0.0..', '..1.1..', '..202..', '..101..', '..0.0..']
+  ];
+  function butterfly(t) {
+    const phase = t * 2 * Math.PI / timing.flight;
+    const x = 48 + Math.round(11 * Math.sin(phase));
+    const y = 18 + Math.round(4 * Math.sin(phase * 2) + 2 * Math.cos(phase * 3));
+    const flap = Math.round(1 - Math.cos(t * 2 * Math.PI / timing.flap));
+    stamp(ctx, x - 3, y - 2, wings[flap], ['#301e31', '#fa4789', '#ffd0df']);
+  }
+
+  function draw() {
+    const t = performance.now() / 1000;
+    drawSky(t);
+    smoke(t);
+    ctx.drawImage(land, 0, 0);
+    breeze(t);
+    butterfly(t);
+  }
+  draw();
+  setInterval(() => {
+    if (!document.hidden) draw();
+  }, 60);
 }
 
 function tick() {
@@ -1226,8 +1514,7 @@ function init() {
     } catch (e) {}
   }
   FarmSprites.drawSprite($('coin-icon').getContext('2d'), 'coin', 0, 0, 1);
-  drawPanorama();
-  setInterval(() => drawPanorama(), 150);
+  startPanorama();
   renderAll();
   setInterval(tick, 400);
   loadFromServer();
