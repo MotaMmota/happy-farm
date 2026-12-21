@@ -376,8 +376,7 @@ function openModal(html) {
 }
 function closeModal() { const r = $('modal-root'); r.classList.remove('open'); r.innerHTML = ''; }
 function spriteHTML(name, cls) {
-  const isCrop = Object.values(CROPS).some(crop => crop.sprite === name);
-  const size = isCrop ? 64 : 16;
+  const size = FarmSprites.spriteSize(name);
   return '<canvas width="' + size + '" height="' + size + '" data-sprite="' + name + '"' + (cls ? ' class="' + cls + '"' : '') + '></canvas>';
 }
 function paintSprites(container) {

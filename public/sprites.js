@@ -149,90 +149,6 @@ const SPRITES = {
     '......gG........',
     E, E, E
   ],
-  chicken: [
-    E, E,
-    '......rr........',
-    '.....wwr........',
-    '.....wkwyy......',
-    '.....wwww.......',
-    '..W..wwww.......',
-    '..Wwwwwwww......',
-    '...wwWWwwww.....',
-    '...wwWWwwww.....',
-    '...wwwwwww......',
-    '....wwwww.......',
-    '.....y..y.......',
-    '....yy..yy......',
-    E, E
-  ],
-  rabbit: [
-    E, E, E,
-    '.....ww.........',
-    '.....ww.........',
-    '....wwww........',
-    '....wkwkw.......',
-    '....wwwww.......',
-    '.....www........',
-    '......w.........',
-    '.....w.w........',
-    '....w...w.......',
-    E, E, E
-  ],
-  cow: [
-    E, E,
-    '..W...W.........',
-    '..wwwww.wwwww...',
-    '..wkwWWwwwwwww..',
-    '..wwwwwwkkwwww..',
-    '..pppwwwkkwwWw..',
-    '..pppwwwwwwwWw..',
-    '...wwwwwwkkwww..',
-    '...wwwwwwkkwww..',
-    '...wwwwppwwwww..',
-    '....k......k....',
-    '....k......k....',
-    '....k......k....',
-    E, E
-  ],
-  pig: [
-    E, E, E,
-    '.....pp.........',
-    '....pppp........',
-    '...ppkkpp.......',
-    '...pppppp.......',
-    '....pppp........',
-    '.....pp.........',
-    '....p..p........',
-    '....p..p........',
-    E, E, E
-  ],
-  sheep: [
-    E, E, E,
-    '.....WwWwW......',
-    '....wWwWwWw.....',
-    '..kkwWwWwWwW....',
-    '..kwkwWwWwWw....',
-    '..kkwWwWwWwW....',
-    '...wwWwWwWw.....',
-    '....WwWwWw......',
-    '.....wWw........',
-    '....k....k......',
-    '....k....k......',
-    '....k....k......',
-    E, E
-  ],
-  goat: [
-    E, E, E,
-    '.....ww.........',
-    '....wWWw........',
-    '....wkwkw.......',
-    '....wwwww.......',
-    '.....www........',
-    '......w.........',
-    '.....w.w........',
-    '....w...w.......',
-    E, E, E
-  ],
   egg: [
     E, E, E, E, E,
     '......ww........',
@@ -377,7 +293,7 @@ const SPRITES = {
 };
 
 function drawSprite(ctx, name, x, y, scale, palOverride) {
-  const image = CROP_SPRITES[name];
+  const image = SPRITE_IMAGES[name];
   if (image && image.complete && image.naturalWidth) {
     ctx.imageSmoothingEnabled = false;
     // Спрайт PNG занимает весь холст. Превью магазина уменьшается через CSS.
@@ -400,12 +316,31 @@ function drawSprite(ctx, name, x, y, scale, palOverride) {
   }
 }
 
-const CROP_SPRITES = {};
-['wheat', 'carrot', 'tomato', 'corn', 'pumpkin', 'eggplant', 'strawberry', 'sunflower'].forEach(name => {
+const CROP_FILES = {
+  wheat: 'sprites/crops/wheat.png',
+  carrot: 'sprites/crops/carrot.png',
+  tomato: 'sprites/crops/tomato.png',
+  corn: 'sprites/crops/corn.png',
+  pumpkin: 'sprites/crops/pumpkin.png',
+  eggplant: 'sprites/crops/eggplant.png',
+  strawberry: 'sprites/crops/strawberry.png',
+  sunflower: 'sprites/crops/sunflower.png'
+};
+const ANIMAL_FILES = {
+  chicken: 'sprites/animals/chicken.png',
+  rabbit: 'sprites/animals/rabbit.png',
+  cow: 'sprites/animals/cow.png',
+  pig: 'sprites/animals/pig.png',
+  sheep: 'sprites/animals/sheep.png',
+  goat: 'sprites/animals/goat.png'
+};
+const SPRITE_IMAGES = Object.create(null);
+for (const [name, src] of Object.entries({ ...CROP_FILES, ...ANIMAL_FILES })) {
   const image = new Image();
+  SPRITE_IMAGES[name] = image;
   image.onload = () => {
     if (typeof window !== 'undefined') {
-      if (typeof window.renderFarm === 'function') window.renderFarm();
+      if (CROP_FILES[name] && typeof window.renderFarm === 'function') window.renderFarm();
       if (typeof window.paintSprites === 'function') {
         document.querySelectorAll(`canvas[data-sprite="${name}"]`).forEach(canvas => {
           canvas.dataset.painted = '';
@@ -414,9 +349,12 @@ const CROP_SPRITES = {};
       }
     }
   };
-  image.src = `sprites/crops/${name}.png`;
-  CROP_SPRITES[name] = image;
-});
+  image.src = src;
+}
+
+function spriteSize(name) {
+  return SPRITE_IMAGES[name] ? 64 : 16;
+}
 
 // Одобренный чистовик хранится отдельным PNG.
 const EMPTY_BED = new Image();
@@ -435,7 +373,7 @@ function drawSoil(ctx, x, y, scale, wet) {
   }
 }
 
-const api = { PAL, SPRITES, drawSprite, drawSoil };
+const api = { PAL, SPRITES, drawSprite, drawSoil, spriteSize };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 if (typeof window !== 'undefined') window.FarmSprites = api;
 else if (typeof globalThis !== 'undefined') globalThis.FarmSprites = api;

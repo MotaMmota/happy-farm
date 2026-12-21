@@ -24,12 +24,6 @@ function escapeJs(code) {
   return code.replace(/<\/script>/gi, '<\\/script>');
 }
 
-/* В строке-заместителе у String.replace "$" имеет особый смысл
-   ($&, $1, $$). Экранируем, чтобы не съесть код из game.js. */
-function escapeReplacement(s) {
-  return s.replace(/\$/g, '\\$');
-}
-
 /* Ищет теги гибко (не зависит от порядка атрибутов, пробелов, defer и т.п.)
    и падает с ошибкой, если ничего не нашёл. */
 function inline(html, re, replacement, label) {
@@ -41,24 +35,19 @@ function inline(html, re, replacement, label) {
   if (matches.length > 1) {
     console.warn(`⚠ ${label}: вхождений ${matches.length}, заменяю все`);
   }
-  return html.replace(globalRe, escapeReplacement(replacement));
+  return html.replace(globalRe, () => replacement);
 }
 
 let html = readPub('index.html');
 const css = readPub('style.css');
 const sprites = readPub('sprites.js');
-const bedPng = fs.readFileSync(path.join(PUB, 'sprites', 'empty-bed-pilot.png')).toString('base64');
-let spritesWithImages = sprites.replace(
-  'sprites/empty-bed-pilot.png',
-  'data:image/png;base64,' + bedPng
+const spritesWithImages = sprites.replace(
+  /(['"])(sprites\/[\w/-]+\.png)\1/g,
+  (match, quote, file) => {
+    const png = fs.readFileSync(path.join(PUB, file)).toString('base64');
+    return quote + 'data:image/png;base64,' + png + quote;
+  }
 );
-for (const crop of ['wheat', 'carrot', 'tomato', 'corn', 'pumpkin', 'eggplant', 'strawberry', 'sunflower']) {
-  const png = fs.readFileSync(path.join(PUB, 'sprites', 'crops', crop + '.png')).toString('base64');
-  spritesWithImages = spritesWithImages.replace(
-    `sprites/crops/${crop}.png`,
-    'data:image/png;base64,' + png
-  );
-}
 const game = readPub('game.js');
 
 html = inline(
