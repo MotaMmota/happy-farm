@@ -157,7 +157,8 @@ function publicFarm(id) {
     let elapsed = now - plot.plantedAt;
     if (plot.wateredAt) elapsed = (plot.wateredAt - plot.plantedAt) + mult * (now - plot.wateredAt);
     const frac = Math.min(1, elapsed / growMs);
-    return { crop: plot.crop, stage: frac >= 1 ? 2 : frac >= 0.45 ? 1 : 0, ready: frac >= 1, growing: frac < 1, watered: !!plot.wateredAt };
+    const stage = Math.floor(Math.max(0, frac) * 3);
+    return { crop: plot.crop, stage, ready: frac >= 1, growing: frac < 1, watered: !!plot.wateredAt };
   });
   return { id, name: p.name, level: s.level || 1, plots, animals: (s.animals || []).map(a => a.type), isBot: !!p.isBot };
 }

@@ -263,7 +263,7 @@ function demoFarm(id) {
     const crop = cropKeys[Math.floor(rnd() * cropKeys.length)];
     const grow = CROPS[crop].grow * 1000;
     const age = rnd() * grow * 1.3;
-    return { crop, stage: age >= grow ? 2 : (age >= grow / 2 ? 1 : 0), watered: rnd() < 0.5, ready: age >= grow, growing: age < grow };
+    return { crop, stage: cropStage(age / grow), watered: rnd() < 0.5, ready: age >= grow, growing: age < grow };
   });
   const animalKeys = Object.keys(ANIMALS).filter(k => ANIMALS[k].unlock <= farmer.level);
   const animals = Array.from({ length: Math.min(pastureMax(), farmer.level + 1) }, () => animalKeys[Math.floor(rnd() * animalKeys.length)]);
@@ -423,13 +423,20 @@ const sellPrice = item => Math.round(ITEMS[item].sell * (1 + 0.1 * (S.upgrades.m
 const barnCap = () => 100 + 100 * (S.upgrades.barn || 0);
 const barnUsed = () => Object.values(S.barn).reduce((a, b) => a + (b || 0), 0);
 
+function cropStage(progress) {
+  return Math.floor(Math.max(0, Math.min(1, progress)) * 3);
+}
+function cropSprite(crop, stage, ready) {
+  const sprite = CROPS[crop].sprite;
+  return ready ? sprite : sprite + '-' + (stage + 1);
+}
 function cropProgress(plot, now) {
   const growMs = growMsFor(plot.crop);
   const mult = waterMult();
   let elapsed = now - plot.plantedAt;
   if (plot.wateredAt) elapsed = (plot.wateredAt - plot.plantedAt) + mult * (now - plot.wateredAt);
   const frac = Math.min(1, elapsed / growMs);
-  return { frac, ready: frac >= 1, stage: frac >= 1 ? 2 : (frac >= 0.45 ? 1 : 0), left: Math.max(0, Math.ceil((growMs - elapsed) / (plot.wateredAt ? mult : 1) / 1000)) };
+  return { frac, ready: frac >= 1, stage: cropStage(frac), left: Math.max(0, Math.ceil((growMs - elapsed) / (plot.wateredAt ? mult : 1) / 1000)) };
 }
 function animalProgress(a, now) {
   if (!a.fedAt) return { fed: false, frac: 0, ready: false, left: 0 };
@@ -764,7 +771,7 @@ function renderPlot(i) {
     const p = cropProgress(plot, Date.now());
     sig = plot.crop + ':' + p.stage + ':' + (plot.wateredAt ? 'w' : 'd') + ':' + (p.ready ? 'r' : 'g');
     FarmSprites.drawSoil(ctx, 0, 0, 1, !!plot.wateredAt);
-    FarmSprites.drawSprite(ctx, p.stage === 0 ? 'sprout' : (p.stage === 1 ? 'bush' : CROPS[plot.crop].sprite), 0, 0, 4);
+    FarmSprites.drawSprite(ctx, cropSprite(plot.crop, p.stage, p.ready), 0, 0, 4);
     if (p.ready) badge = '<div class="badge">❗</div>';
     else if (plot.wateredAt) badge = '<div class="badge">💧</div>';
     bar = '<div class="bar"><i id="plotbar-' + i + '" style="width:' + Math.round(p.frac * 100) + '%"></i></div>';
@@ -895,7 +902,7 @@ async function visitFarm(id) {
     '<div class="visit-grid">';
   farm.plots.forEach((p, i) => {
     const unlocked = i < plotsUnlocked(farm.level);
-    const spriteName = !unlocked ? 'lock' : p ? (p.ready ? CROPS[p.crop].sprite : (p.stage === 0 ? 'sprout' : 'bush')) : 'none';
+    const spriteName = !unlocked ? 'lock' : p ? cropSprite(p.crop, p.stage, p.ready) : 'none';
     const inner = '<canvas width="64" height="64" data-sprite="' + spriteName +
       '" data-soil="' + (p && p.watered ? 'wet' : 'dry') + '"></canvas>';
     const canHelp = p && p.growing && !p.watered && !farm.demo;

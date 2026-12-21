@@ -300,7 +300,7 @@ function drawSprite(ctx, name, x, y, scale, palOverride) {
     ctx.drawImage(image, x, y, ctx.canvas.width, ctx.canvas.height);
     return;
   }
-  const rows = SPRITES[name];
+  const rows = SPRITES[name] || (GROWTH_FILES[name] && SPRITES[name.endsWith('-1') ? 'sprout' : 'bush']);
   if (!rows) return;
   const pal = palOverride ? Object.assign({}, PAL, palOverride) : PAL;
   for (let ry = 0; ry < rows.length; ry++) {
@@ -334,13 +334,39 @@ const ANIMAL_FILES = {
   sheep: 'sprites/animals/sheep.png',
   goat: 'sprites/animals/goat.png'
 };
+const GROWTH_FILES = {
+  'wheat-1': 'sprites/growth/wheat-1.png',
+  'wheat-2': 'sprites/growth/wheat-2.png',
+  'wheat-3': 'sprites/growth/wheat-3.png',
+  'carrot-1': 'sprites/growth/carrot-1.png',
+  'carrot-2': 'sprites/growth/carrot-2.png',
+  'carrot-3': 'sprites/growth/carrot-3.png',
+  'tomato-1': 'sprites/growth/tomato-1.png',
+  'tomato-2': 'sprites/growth/tomato-2.png',
+  'tomato-3': 'sprites/growth/tomato-3.png',
+  'corn-1': 'sprites/growth/corn-1.png',
+  'corn-2': 'sprites/growth/corn-2.png',
+  'corn-3': 'sprites/growth/corn-3.png',
+  'pumpkin-1': 'sprites/growth/pumpkin-1.png',
+  'pumpkin-2': 'sprites/growth/pumpkin-2.png',
+  'pumpkin-3': 'sprites/growth/pumpkin-3.png',
+  'eggplant-1': 'sprites/growth/eggplant-1.png',
+  'eggplant-2': 'sprites/growth/eggplant-2.png',
+  'eggplant-3': 'sprites/growth/eggplant-3.png',
+  'strawberry-1': 'sprites/growth/strawberry-1.png',
+  'strawberry-2': 'sprites/growth/strawberry-2.png',
+  'strawberry-3': 'sprites/growth/strawberry-3.png',
+  'sunflower-1': 'sprites/growth/sunflower-1.png',
+  'sunflower-2': 'sprites/growth/sunflower-2.png',
+  'sunflower-3': 'sprites/growth/sunflower-3.png'
+};
 const SPRITE_IMAGES = Object.create(null);
-for (const [name, src] of Object.entries({ ...CROP_FILES, ...ANIMAL_FILES })) {
+for (const [name, src] of Object.entries({ ...CROP_FILES, ...ANIMAL_FILES, ...GROWTH_FILES })) {
   const image = new Image();
   SPRITE_IMAGES[name] = image;
   image.onload = () => {
     if (typeof window !== 'undefined') {
-      if (CROP_FILES[name] && typeof window.renderFarm === 'function') window.renderFarm();
+      if ((CROP_FILES[name] || GROWTH_FILES[name]) && typeof window.renderFarm === 'function') window.renderFarm();
       if (typeof window.paintSprites === 'function') {
         document.querySelectorAll(`canvas[data-sprite="${name}"]`).forEach(canvas => {
           canvas.dataset.painted = '';
