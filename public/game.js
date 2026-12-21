@@ -428,7 +428,7 @@ function cropStage(progress) {
 }
 function cropSprite(crop, stage, ready) {
   const sprite = CROPS[crop].sprite;
-  return ready ? sprite : sprite + '-' + (stage + 1);
+  return sprite + '-' + (ready ? 4 : stage + 1);
 }
 function cropProgress(plot, now) {
   const growMs = growMsFor(plot.crop);

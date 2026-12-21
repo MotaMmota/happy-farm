@@ -300,6 +300,9 @@ function drawSprite(ctx, name, x, y, scale, palOverride) {
     ctx.drawImage(image, x, y, ctx.canvas.width, ctx.canvas.height);
     return;
   }
+  if (GROWTH_FILES[name] && name.endsWith('-4')) {
+    return drawSprite(ctx, name.slice(0, -2), x, y, scale, palOverride);
+  }
   const rows = SPRITES[name] || (GROWTH_FILES[name] && SPRITES[name.endsWith('-1') ? 'sprout' : 'bush']);
   if (!rows) return;
   const pal = palOverride ? Object.assign({}, PAL, palOverride) : PAL;
@@ -338,27 +341,35 @@ const GROWTH_FILES = {
   'wheat-1': 'sprites/growth/wheat-1.png',
   'wheat-2': 'sprites/growth/wheat-2.png',
   'wheat-3': 'sprites/growth/wheat-3.png',
+  'wheat-4': 'sprites/growth/wheat-4.png',
   'carrot-1': 'sprites/growth/carrot-1.png',
   'carrot-2': 'sprites/growth/carrot-2.png',
   'carrot-3': 'sprites/growth/carrot-3.png',
+  'carrot-4': 'sprites/growth/carrot-4.png',
   'tomato-1': 'sprites/growth/tomato-1.png',
   'tomato-2': 'sprites/growth/tomato-2.png',
   'tomato-3': 'sprites/growth/tomato-3.png',
+  'tomato-4': 'sprites/growth/tomato-4.png',
   'corn-1': 'sprites/growth/corn-1.png',
   'corn-2': 'sprites/growth/corn-2.png',
   'corn-3': 'sprites/growth/corn-3.png',
+  'corn-4': 'sprites/growth/corn-4.png',
   'pumpkin-1': 'sprites/growth/pumpkin-1.png',
   'pumpkin-2': 'sprites/growth/pumpkin-2.png',
   'pumpkin-3': 'sprites/growth/pumpkin-3.png',
+  'pumpkin-4': 'sprites/growth/pumpkin-4.png',
   'eggplant-1': 'sprites/growth/eggplant-1.png',
   'eggplant-2': 'sprites/growth/eggplant-2.png',
   'eggplant-3': 'sprites/growth/eggplant-3.png',
+  'eggplant-4': 'sprites/growth/eggplant-4.png',
   'strawberry-1': 'sprites/growth/strawberry-1.png',
   'strawberry-2': 'sprites/growth/strawberry-2.png',
   'strawberry-3': 'sprites/growth/strawberry-3.png',
+  'strawberry-4': 'sprites/growth/strawberry-4.png',
   'sunflower-1': 'sprites/growth/sunflower-1.png',
   'sunflower-2': 'sprites/growth/sunflower-2.png',
-  'sunflower-3': 'sprites/growth/sunflower-3.png'
+  'sunflower-3': 'sprites/growth/sunflower-3.png',
+  'sunflower-4': 'sprites/growth/sunflower-4.png'
 };
 const SPRITE_IMAGES = Object.create(null);
 for (const [name, src] of Object.entries({ ...CROP_FILES, ...ANIMAL_FILES, ...GROWTH_FILES })) {
@@ -395,7 +406,7 @@ function drawSoil(ctx, x, y, scale, wet) {
   ctx.drawImage(EMPTY_BED, x, y, 64 * scale, 64 * scale);
   if (wet) {
     ctx.fillStyle = "rgba(63, 35, 18, 0.28)";
-    ctx.fillRect(x + 7 * scale, y + 8 * scale, 50 * scale, 47 * scale);
+    ctx.fillRect(x + 4 * scale, y + 4 * scale, 56 * scale, 56 * scale);
   }
 }
 
