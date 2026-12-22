@@ -48,6 +48,8 @@ const spritesWithImages = sprites.replace(
     return quote + 'data:image/png;base64,' + png + quote;
   }
 );
+html = inline(html, /<script src="economy\.js"><\/script>/, '<script>\n'+escapeJs(readPub('economy.js'))+'\n</script>', 'economy.js');
+html = inline(html, /<script src="premium\.js"><\/script>/, '<script>\n'+escapeJs(readPub('premium.js'))+'\n</script>', 'premium.js');
 const game = readPub('game.js');
 
 html = inline(

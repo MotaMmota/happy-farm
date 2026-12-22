@@ -292,6 +292,34 @@ const SPRITES = {
   ]
 };
 
+// Small in-game tiles, using the same palette as the existing 16 px sprites.
+Object.assign(SPRITES,{
+  barrel:[E,E,'....bbbbbbbb....','...bYyyYYdddb...','..bblldlldddbb..','..bNwwWnWnnNNb..','..bbllbllbdDbb..','..bYllbllbdDdb..','..bYllbllbdDdb..','..byllbllbdDdb..','..bYllbllbdDdb..','..bNwwWnWnnNNb..','..bbllbllbdDbb..','...bYYllldddb...','....bbbbbbbb....',E],
+  scarecrow:[E,'......bbbb......','.....byyyYb.....','.....brrrRb.....','...byyyyyYYbb...','.....bkwwkb.....','.....bwrowb.....','......bRRb......','.yybaaaaasaabyY.','..ybssasaaaaby..','.....baaaab.....','....yyaYyYyy....','.......bd.......','.......bd.......','......gbdg......',E],
+  goldDrop:[E,'.bYYYYYYYYYYYYb.','.bywwyyyyyyyyYb.','.bypPPPPPPPPpYb.','.byPPPPyPPPPQYb.','.byPPPyYyPPPQYb.','.byPPywyYYPPQYb.','.byPywyyyYYPQYb.','.byPywyyyYOPQYb.','.byPyyyyYYOPQYb.','.byPPYyyYOPPQYb.','.byPPPOOOPPPQYb.','.byQPPPPPPPPQYb.','.bYyyyyyyyyyYYb.','.bbbbbbbbbbbbbb.',E],
+  oilBottle:[E,'......bbbb......','......bYYb......','......bwwb......','......bssb......','.....bwwssb.....','....bwwyyyYb....','....bwyyyyYb....','....bwwwwwwb....','....bwygoywb....','....bwwhgwwb....','....bwwwwwwb....','....bwyyyYYb....','....bYYYYYYb....','.....bbbbbb.....',E],
+  helper:[E,'....bbbbbb......','...byyyyoyb.....','..byyyyyyyyb....','.bbbbbbbbbbbb...','...bdllwkwb.....','...bdlwwwwb.....','....brrrbb......','...bbaaarb..a..a','..bwbawbabbsabsa','..bbbbaabassssb.','....baaaabaaaab.','....bbbbb.bbbb..','....bd.bd.......','...bbb.bbb......',E],
+  tree:[E,'......GGGG......','....GGhhhgGG....','...GhhhhhghgG...','..GhhghhhggggG..','.GghhhhggghhggG.','.GhhggghhgggggG.','.GggghgggggGggG.','..GGggggGgggGG..','....GGGldGdG....','......blld......','......bld.......','......bld.......','.....bllld......','...GGbbbbbbGG...',E],
+  fish:[E,E,E,'......NNN.......','.....NaanN......','...bbbbbNbb...bb','..bswwwwsssb.bsb','.bskwssssaaabsab','.bssswsasaabbaab','..bwaaaaaab..bb.','...bbbbbbb......','......bOO.......',E,E,E,E],
+  jar:[E,E,'....bbbbbbbb....','....byyyyyyb....','....bbbbbbbb....','...bwwwwwwwwb...','..bwsssssssswb..','..bwrrrrrrrrsb..','..bwRwwwwwwRsb..','..bwRwyyoywRsb..','..bwRwwwwwwRsb..','..bsRRRRRRRRsb..','..bssssssssssb..','...bbbbbbbbbb...',E,E],
+  feed:[E,E,'....bdd.bdb.....','.....bdddb......','.....brrrb......','....bwwwwdb.....','...bwyyyyydb....','..bwyyhgyyydb...','..bwygghhyydb...','..bwyyggyyydb...','..bwyygyyyydb...','..bdyyyyyyddb...','...bdddddddb....','....bbbbbbb.....',E,E]
+});
+for (const [k,color] of Object.entries({potato:'Y',beet:'R',cabbage:'h',onion:'w',apple:'r',pear:'y',cherry:'R',plum:'P',orange:'o',peach:'p'})) {
+  const edge={Y:'d',R:'q',h:'g',w:'Y',r:'R',y:'Y',P:'Q',o:'O',p:'q'}[color];
+  const root=[E,E,'.....gg..hg.....','......hggh......','.....bbgbbb.....','....bwwxxxxb....','...bwwxxxxxzb...','...bwxxxxxxzb...','...bxxxxxxxzb...','...bxxxxxxzzb...','....bxxxxzzb....','.....bzzzzb.....','......bbbb......',E,E,E];
+  if (k==='cabbage') { root[6]='...bgghhghhgb...'; root[8]='...bhggghghgb...'; }
+  if (k==='potato') { root[2]=root[3]=E; root[4]='.....bbbbbb.....'; root[8]='...bxYdxxydzb...'; }
+  if (k==='beet'||k==='onion') root[13]='.......b........';
+  SPRITES[k]=root.map(row=>row.replaceAll('x',color).replaceAll('z',edge));
+  SPRITES[k+'-1']=SPRITES.sprout;
+  SPRITES[k+'-2']=SPRITES.bush;
+  SPRITES[k+'-3']=SPRITES[k].map((row,i)=>i<8?SPRITES.bush[i]:row);
+  SPRITES[k+'-4']=SPRITES[k];
+  SPRITES['tree-'+k]=SPRITES.tree.map((row,i)=>{
+    const x=({3:6,4:10,6:3,7:8,5:12})[i];
+    return x?row.slice(0,x)+color+edge+row.slice(x+2):row;
+  });
+}
 function drawSprite(ctx, name, x, y, scale, palOverride) {
   const image = SPRITE_IMAGES[name];
   if (image && image.complete && image.naturalWidth) {

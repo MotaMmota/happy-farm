@@ -2,65 +2,49 @@
 'use strict';
 
 /* ================= КОНФИГ ================= */
-const CROPS = {
-  wheat:      { name: 'Пшеница',   emoji: '🌾', seed: 5,   grow: 20,  sell: 12,  xp: 3,  unlock: 1, sprite: 'wheat' },
-  carrot:     { name: 'Морковь',   emoji: '🥕', seed: 12,  grow: 45,  sell: 30,  xp: 6,  unlock: 2, sprite: 'carrot' },
-  tomato:     { name: 'Томат',     emoji: '🍅', seed: 25,  grow: 90,  sell: 65,  xp: 12, unlock: 3, sprite: 'tomato' },
-  corn:       { name: 'Кукуруза',  emoji: '🌽', seed: 40,  grow: 130, sell: 105, xp: 18, unlock: 4, sprite: 'corn' },
-  pumpkin:    { name: 'Тыква',     emoji: '🎃', seed: 60,  grow: 180, sell: 160, xp: 25, unlock: 5, sprite: 'pumpkin' },
-  eggplant:   { name: 'Баклажан',  emoji: '🍆', seed: 85,  grow: 240, sell: 230, xp: 34, unlock: 6, sprite: 'eggplant' },
-  strawberry: { name: 'Клубника',  emoji: '🍓', seed: 120, grow: 300, sell: 330, xp: 45, unlock: 7, sprite: 'strawberry' },
-  sunflower:  { name: 'Подсолнух', emoji: '🌻', seed: 200, grow: 420, sell: 560, xp: 70, unlock: 8, sprite: 'sunflower' }
-};
-const ANIMALS = {
-  chicken: { name: 'Курица', emoji: '🐔', cost: 100, feed: 5,  produce: 60,  item: 'egg',      xp: 5,  unlock: 2, sprite: 'chicken' },
-  rabbit:  { name: 'Кролик', emoji: '🐰', cost: 200, feed: 8,  produce: 90,  item: 'down',     xp: 8,  unlock: 3, sprite: 'rabbit' },
-  cow:     { name: 'Корова', emoji: '🐄', cost: 300, feed: 15, produce: 120, item: 'milk',     xp: 12, unlock: 4, sprite: 'cow' },
-  pig:     { name: 'Свинья', emoji: '🐷', cost: 400, feed: 18, produce: 150, item: 'truffle',  xp: 15, unlock: 5, sprite: 'pig' },
-  sheep:   { name: 'Овца',   emoji: '🐑', cost: 500, feed: 20, produce: 180, item: 'wool',     xp: 18, unlock: 6, sprite: 'sheep' },
-  goat:    { name: 'Коза',   emoji: '🐐', cost: 650, feed: 22, produce: 200, item: 'goatmilk', xp: 22, unlock: 7, sprite: 'goat' }
-};
-const ITEMS = {
-  wheat: { name: 'Пшеница', emoji: '🌾', sell: 12, sprite: 'wheat' },
-  carrot: { name: 'Морковь', emoji: '🥕', sell: 30, sprite: 'carrot' },
-  tomato: { name: 'Томаты', emoji: '🍅', sell: 65, sprite: 'tomato' },
-  corn: { name: 'Кукуруза', emoji: '🌽', sell: 105, sprite: 'corn' },
-  pumpkin: { name: 'Тыквы', emoji: '🎃', sell: 160, sprite: 'pumpkin' },
-  eggplant: { name: 'Баклажаны', emoji: '🍆', sell: 230, sprite: 'eggplant' },
-  strawberry: { name: 'Клубника', emoji: '🍓', sell: 330, sprite: 'strawberry' },
-  sunflower: { name: 'Подсолнухи', emoji: '🌻', sell: 560, sprite: 'sunflower' },
-  egg:  { name: 'Яйца',   emoji: '🥚', sell: 20,  sprite: 'egg' },
-  down: { name: 'Пух',    emoji: '🪶', sell: 35,  sprite: 'down' },
-  milk: { name: 'Молоко', emoji: '🥛', sell: 60,  sprite: 'milk' },
-  truffle: { name: 'Трюфели', emoji: '🍄', sell: 85, sprite: 'truffle' },
-  wool: { name: 'Шерсть', emoji: '🧶', sell: 100, sprite: 'wool' },
-  goatmilk: { name: 'Козье молоко', emoji: '🥛', sell: 130, sprite: 'goatmilk' }
-};
-const UPGRADES = {
-  fert:   { name: 'Удобрения', emoji: '🌿', max: 5, base: 150, desc: l => 'рост быстрее на ' + (8 * l) + '%', next: l => 'рост быстрее на ' + (8 * (l + 1)) + '%' },
-  can:    { name: 'Лейка',     emoji: '🚿', max: 4, base: 120, desc: l => 'полив ускоряет ×' + (2 + 0.5 * l), next: l => 'полив ускоряет ×' + (2 + 0.5 * (l + 1)) },
-  market: { name: 'Рынок',     emoji: '💰', max: 5, base: 200, desc: l => 'цены продажи +' + (10 * l) + '%', next: l => 'цены продажи +' + (10 * (l + 1)) + '%' },
-  barn:   { name: 'Амбар+',    emoji: '📦', max: 5, base: 100, desc: l => 'вместимость ' + (100 + 100 * l), next: l => 'вместимость ' + (100 + 100 * (l + 1)) }
-};
-const upgradeCost = (key, lvl) => Math.round(UPGRADES[key].base * Math.pow(2, lvl));
-const TOTAL_PLOTS = 16, PASTURE_BASE = 6;
+const upgradeCost = (key, lvl) => UPGRADES[key].prices[lvl];
+const PASTURE_BASE = 6;
 const pastureMax = () => PASTURE_BASE + (S.upgrades.barn || 0);
-const WATER_MAX = 20, WATER_REGEN_MS = 15 * 60 * 1000;
+const WATER_REGEN_MS = WATER.interval;
+const waterMax = () => rights.tank || rights.bundle ? WATER.premium : WATER.caps[S.upgrades.tank||0];
+const hasHelper = () => rights.helper || rights.bundle;
+const waterLabel = () => rights.bundle ? '∞' : S.water.n + '/' + waterMax();
 const DAILY_MS = 12 * 60 * 60 * 1000;
-const GIFT_COST = 10, GIFT_CD_MS = 30 * 60 * 1000;
-const plotsUnlocked = lvl => Math.min(TOTAL_PLOTS, 4 + 2 * lvl);
+const STARTER_PRICES = [30, 80, 130, 180];
+const STARTER_SIZE = 2 + STARTER_PRICES.length;
+// Черновые цены за каждую грядку в паре, в порядке покупки.
+const FIELD_EXPANSIONS = [
+  { level: 4,  prices: [300, 400] },
+  { level: 6,  prices: [600, 800] },
+  { level: 8,  prices: [1400, 1800] },
+  { level: 10, prices: [2200, 2600] },
+  { level: 12, prices: [3000, 3400] },
+  { level: 15, prices: [3800, 4200] },
+  { level: 18, prices: [4800, 5400] },
+  { level: 21, prices: [6100, 6800] },
+  { level: 25, prices: [7600, 8500] }
+];
+const PLOT_OFFERS = [
+  ...STARTER_PRICES.map(price => ({ level: 1, price })),
+  ...FIELD_EXPANSIONS.flatMap(({ level, prices }) => prices.map(price => ({ level, price })))
+];
+const FIELD_SIZE = 2 + PLOT_OFFERS.length;
+const LEGACY_SIZE = 16;
+const WHEAT_GOAL = 4;
+const legacyPlots = lvl => Math.min(LEGACY_SIZE, 4 + 2 * lvl);
 const xpToNext = lvl => 50 * lvl;
 const UNLOCK_TEXT = {
-  2: '🥕 Морковь, 🐔 курицы и ещё 2 грядки!',
-  3: '🍅 Томаты, 🐰 кролики и ещё 2 грядки!',
-  4: '🌽 Кукуруза, 🐄 коровы и ещё 2 грядки!',
-  5: '🎃 Тыквы, 🐷 свиньи и ещё 2 грядки!',
-  6: '🍆 Баклажаны, 🐑 овцы и всё поле — 16 грядок!',
+  2: 'Морковь, картофель и мельница!',
+  3: 'Сад, пекарня, томаты, капуста и кролики!',
+  4: 'Кормоцех, молочная, кукуруза, свёкла и коровы!',
+  5: 'Пруд, кухня, груша, тыква, лук и свиньи!',
+  6: '🍆 Баклажаны и 🐑 овцы!',
   7: '🍓 Клубника и 🐐 козы!',
-  8: '🌻 Подсолнухи — самое ценное растение!'
+  8: '🌻 Подсолнухи и маслобойня в разделе «Цеха»!'
 };
 
 const QUEST_TRACKS = [
+  { key:'batches', name:'Забери партии продукции', unit:'шт.', targets:[2,8,24], coins:30, xp:12, unlock:2 },
   { key: 'harvest', name: 'Собери урожай', unit: 'шт.', targets: [5, 15, 45, 120], coins: 30, xp: 15 },
   { key: 'water',   name: 'Полей грядки',  unit: 'раз', targets: [5, 20, 60],      coins: 25, xp: 12 },
   { key: 'egg',     name: 'Собери яйца',   unit: 'шт.', targets: [3, 10, 30],      coins: 40, xp: 20 },
@@ -80,11 +64,17 @@ function questTarget(track, tier) {
   return Math.round(last * Math.pow(last / prev, tier - t.length + 1));
 }
 const questReward = (track, tier) => ({
-  coins: Math.round(track.coins * Math.pow(2.2, tier)),
+  coins: Math.round(track.coins * (1 + tier)),
   xp: Math.round(track.xp * Math.pow(2, tier))
 });
 
+// Бонусы и покупки за Stars добавляются в конец поля в порядке получения.
+const PLOT_ACHIEVEMENTS = [
+  { id: 'plot_harvest', name: 'Богатый урожай', emoji: '🌾', desc: 'Собери урожай любых культур', key: 'harvest', target: 100 },
+  { id: 'plot_feed', name: 'Заботливый хозяин', emoji: '🐔', desc: 'Покорми животных', key: 'feed', target: 50 }
+].map(a => ({ ...a, plot: true, check: () => S.counters[a.key] >= a.target }));
 const ACHIEVEMENTS = [
+  ...PLOT_ACHIEVEMENTS,
   { id: 'first_harvest', name: 'Первый урожай', emoji: '🌾', desc: 'Собери 1 культуру',       check: () => (S.counters.harvest || 0) >= 1,      reward: 30 },
   { id: 'harvest_10',    name: 'Собиратель',    emoji: '🧺', desc: 'Собери 10 культур',       check: () => (S.counters.harvest || 0) >= 10,     reward: 80 },
   { id: 'harvest_50',    name: 'Мастер урожая', emoji: '👨‍🌾', desc: 'Собери 50 культур',       check: () => (S.counters.harvest || 0) >= 50,     reward: 200 },
@@ -128,9 +118,13 @@ function bumpChallenge(key, n) {
   if (S.challengeCount >= def.target) c.done = true;
 }
 
-const tg = (typeof window !== 'undefined' && window.Telegram && window.Telegram.WebApp) || null;
-const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
-const inTelegram = !!(tg && tg.initData);
+const standalone = typeof location === 'undefined' || location.protocol === 'file:';
+const telegramApp = () => typeof window !== 'undefined' && window.Telegram?.WebApp;
+const tg = standalone ? null : telegramApp();
+const initData = tg?.initData || '';
+const tgUser = tg?.initDataUnsafe?.user;
+const launchUserId = tgUser?.id;
+const inTelegram = !!initData || !!tgUser || (!standalone && /[?#&]tgWebAppData=/.test(location.href));
 function haptic(kind) {
   try {
     if (!tg || !tg.HapticFeedback) return;
@@ -146,102 +140,348 @@ const store = {
 };
 
 function freshState() {
-  const counters = { harvest: 0, water: 0, egg: 0, down: 0, milk: 0, truffle: 0, wool: 0, goatmilk: 0, earned: 0, animalsBought: 0 };
+  const counters = { harvest: 0, feed: 0, water: 0, egg: 0, down: 0, milk: 0, truffle: 0, wool: 0, goatmilk: 0, earned: 0, animalsBought: 0 };
   const questTiers = {};
   QUEST_TRACKS.forEach(t => { questTiers[t.key] = 0; });
   return {
     v: 1,
     name: tgUser ? (tgUser.first_name || 'Фермер') : 'Фермер',
     coins: 50, xp: 0, level: 1,
-    plots: Array.from({ length: TOTAL_PLOTS }, () => null),
+    ownedPlots: 2, wheatCollected: 0, starterClaimed: false, trackedGoal: null,
+    plots: Array.from({ length: FIELD_SIZE }, () => null),
     animals: [],
-    barn: {}, counters, questTiers,
-    upgrades: { fert: 0, can: 0, market: 0, barn: 0 },
-    water: { n: WATER_MAX, t: Date.now() },
+    ...restoreEconomy({}), barn: {}, counters, questTiers,
+    upgrades: { tank: 0, fert: 0, can: 0, market: 0, barn: 0 },
+    water: { n: WATER.caps[0], t: Date.now() },
     muted: false, music: true,
     lastDaily: 0,
     achievementsClaimed: {},
     giftsSent: {},
     challenge: null,
     challengeCount: 0,
-    updatedAt: Date.now()
+    updatedAt: 0
   };
 }
-let S = freshState();
-try {
-  const raw = store.get('happyfarm_v1');
-  if (raw) {
-    const loaded = JSON.parse(raw);
-    if (loaded && loaded.v === 1) {
-      S = Object.assign(freshState(), loaded);
-      S.upgrades = Object.assign({ fert: 0, can: 0, market: 0, barn: 0 }, loaded.upgrades || {});
-      S.water = Object.assign({ n: WATER_MAX, t: Date.now() }, loaded.water || {});
-      S.lastDaily = loaded.lastDaily || 0;
-      S.achievementsClaimed = loaded.achievementsClaimed || {};
-      S.giftsSent = loaded.giftsSent || {};
-      S.challenge = loaded.challenge || null;
-      S.challengeCount = loaded.challengeCount || 0;
-    }
-  }
-} catch (e) {}
 
-let dirty = false, syncTimer = null, lastSyncAt = 0;
-function save() {
-  S.updatedAt = Date.now();
-  store.set('happyfarm_v1', JSON.stringify(S));
+// В старом сохранении право на грядки определял уровень. Пустые ячейки
+// тоже принадлежали игроку, а посадки нельзя сдвигать при переносе.
+function restoreState(raw, paid = raw.starPlots) {
+  const defaults = freshState();
+  const state = { ...defaults, ...raw, ...restoreEconomy(raw) };
+  for (const key of ['water', 'upgrades', 'counters', 'questTiers']) {
+    state[key] = { ...defaults[key], ...raw[key] };
+  }
+  const legacy = !Number.isInteger(raw.ownedPlots);
+  if (legacy) {
+    state.ownedPlots = legacyPlots(state.level);
+    state.starterClaimed = state.animals.length > 0 || state.counters.animalsBought > 0;
+    state.wheatCollected = Math.min(WHEAT_GOAL, state.barn.wheat || 0);
+  }
+  state.ownedPlots = Math.min(FIELD_SIZE, Math.max(2, state.ownedPlots));
+  const plots = Array.isArray(raw.plots) ? raw.plots : [];
+  const bonuses = PLOT_ACHIEVEMENTS.filter(a => state.achievementsClaimed[a.id]).length;
+  state.starPlots = Number.isInteger(paid) && paid >= 0 && paid <= 3 ? paid : 0;
+  state.plots = Array.from({ length: FIELD_SIZE + bonuses + state.starPlots }, (_, i) => plots[i] || null);
+  state.plots.forEach((plot, i) => {
+    if (plot && i < FIELD_SIZE) state.ownedPlots = Math.max(state.ownedPlots, i + 1);
+  });
+  grantStarter(state);
+  return state;
+}
+let rights = {};
+let S = freshState();
+// Общие happyfarm_v1 и happyfarm_conflict не содержат владельца.
+// Оставляем их на месте для отдельного восстановления, даже при первом входе.
+let scope = standalone ? 'offline' : null;
+const saveKey = () => 'happyfarm_v1:' + scope;
+const conflictKey = () => 'happyfarm_conflict:' + scope;
+function readLocal(paid) {
+  try {
+    const raw = JSON.parse(store.get(saveKey()));
+    if (raw?.v === 1) return restoreState(raw, paid);
+  } catch (e) {}
+  return null;
+}
+if (standalone) S = readLocal() || S;
+
+let revision, syncing = null, loadNumber = 0, sessionEnded = false;
+let checkingServer = !standalone, dirty = false, syncTimer = null, flushTimer = null;
+let draft = null, retryNeeded = false, storageFailed = false;
+const pendingPrefix = () => 'happyfarm_pending:' + scope + ':';
+const reviewKey = () => 'happyfarm_review:' + scope;
+function newSaveId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,'0')).join('');
+}
+function saveNotice(text, label, action) {
+  const notice = $('save-status');
+  notice.hidden = !text;
+  notice.textContent = text || '';
+  if (!label) return;
+  const button = document.createElement('button');
+  button.className = 'btn small green';
+  button.textContent = label;
+  button.onclick = () => { if (currentSession()) action(); };
+  notice.appendChild(button);
+}
+function showReview() {
+  if (!store.get(reviewKey())) return saveNotice();
+  saveNotice('Версии фермы разошлись. Открыта серверная. Обе копии сохранены на этом устройстве. Спорные действия не перенесены. Не очищай данные игры.',
+    'Понятно', () => { localStorage.removeItem(reviewKey()); saveNotice(); });
+}
+function canPlay() {
+  return currentSession() && !checkingServer && !syncing && !retryNeeded && !storageFailed;
+}
+// Вкладки одного браузера могут заметить устаревшую ферму ещё до расхода.
+// Для разных устройств окончательную проверку всё равно делает /api/sync.
+function canStartAction() {
+  if (!canPlay()) return false;
+  if (standalone) return true;
+  let cached;
+  try { cached = JSON.parse(localStorage.getItem(saveKey())); }
+  catch { storageError(); return false; }
+  if (cached?.revision > revision || (cached?.pendingSync && cached.saveId !== draft?.saveId)) {
+    if (dirty) syncToServer();
+    else {
+      checkingServer = true;
+      saveNotice('В другом окне есть изменения. Действие не выполнено. Заверши игру в другом окне и обнови ферму.',
+        'Обновить ферму', () => loadFromServer());
+    }
+    return false;
+  }
+  return true;
+}
+function storageError() {
+  storageFailed = true;
+  clearTimeout(syncTimer);
+  clearTimeout(flushTimer);
+  saveNotice('Не удалось записать копию на устройстве. Не закрывай игру. Освободи место без очистки данных фермы.',
+    'Повторить', () => {
+      storageFailed = false;
+      if (checkingServer || !S.pendingSync) loadFromServer();
+      else { save(); if (!storageFailed) syncToServer(); }
+    });
+}
+// У каждого снимка свой ключ. Общий кэш профиля может обновить другая вкладка.
+function keepDraft() {
+  const old = draft;
+  S.pendingSync = true;
+  S.revision = revision;
+  S.saveId = newSaveId();
+  const raw = JSON.stringify(S);
+  localStorage.setItem(pendingPrefix() + S.saveId, raw);
+  draft = JSON.parse(raw);
+  localStorage.setItem(saveKey(), raw);
+  if (old?.saveId) localStorage.removeItem(pendingPrefix() + old.saveId);
   dirty = true;
+}
+function cacheConfirmed() {
+  const cached = JSON.parse(localStorage.getItem(saveKey()));
+  if (cached?.revision > revision || (cached?.pendingSync && cached.saveId !== draft?.saveId)) return;
+  localStorage.setItem(saveKey(), JSON.stringify(S));
+}
+function archiveConflict(local, data) {
+  // Не затираем предыдущие споры и сохраняем серверную копию именно на момент сравнения.
+  const key = conflictKey() + ':' + (local.saveId || newSaveId());
+  if (!localStorage.getItem(key)) {
+    localStorage.setItem(key, JSON.stringify({ local, server: { revision:data.revision, state:data.state } }));
+  }
+  if (!localStorage.getItem(conflictKey())) localStorage.setItem(conflictKey(), JSON.stringify(local));
+  localStorage.setItem(reviewKey(), key);
+}
+let starOffer = { count: 0, price: 25, enabled: false }, buyingPlot = false;
+function showLogin(message) {
+  $('app').style.display = 'none';
+  const notice = document.createElement('div');
+  notice.className = 'modal';
+  notice.textContent = message;
+  $('modal-root').replaceChildren(notice);
+  $('modal-root').classList.add('open');
+}
+// Одна страница обслуживает один вход. Старые таймеры и ответы не могут
+// использовать данные нового входа даже при смене аккаунта без перезагрузки.
+function currentSession() {
+  if (standalone) return true;
+  if (sessionEnded) return false;
+  const app = telegramApp();
+  if ((app?.initData || '') === initData && app?.initDataUnsafe?.user?.id === launchUserId) return true;
+  sessionEnded = true;
+  clearTimeout(syncTimer);
+  clearTimeout(flushTimer);
+  scope = null;
+  checkingServer = true;
+  dirty = false;
+  saveNotice();
+  $('toast-root').replaceChildren();
+  $('levelup-root').classList.remove('show');
+  showLogin('Аккаунт изменился. Открой ферму заново.');
+  return false;
+}
+function confirmedScope(data) {
+  if (!data || typeof data.id !== 'string' || !data.id) return null;
+  if (!inTelegram) return data.demo === true ? 'demo:' + data.id : null;
+  if (data.demo !== false) return null;
+  // Подсказка из запуска позволяет отвергнуть чужой ответ. Доступ даёт только сервер.
+  const user = JSON.parse(new URLSearchParams(initData).get('user'));
+  if (!user?.id || data.id !== 'tg-' + user.id || (launchUserId != null && user.id !== launchUserId)) return null;
+  return 'telegram:' + data.id;
+}
+function save() {
+  if (!scope || !canPlay()) return;
+  S.updatedAt = Date.now();
+  if (standalone) return store.set(saveKey(), JSON.stringify(S));
+  if (!dirty) flushTimer = setTimeout(syncToServer, 15000);
+  try { keepDraft(); } catch { return storageError(); }
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncToServer, 1200);
 }
 
 function apiHeaders() {
   const h = { 'Content-Type': 'application/json' };
-  if (inTelegram) h['X-Telegram-Init-Data'] = tg.initData;
+  if (inTelegram) h['X-Telegram-Init-Data'] = initData;
   return h;
 }
 let wakeToastShown = false;
 async function apiFetch(path, opts, timeoutMs) {
+  if (standalone || !currentSession() || (inTelegram && !initData)) throw new Error('Нет подключения к аккаунту');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs || 15000);
   try {
     const res = await fetch(path, Object.assign({ signal: ctrl.signal }, opts || {}));
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    return await res.json();
+    if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status),{status:res.status});
+    const data = await res.json();
+    if (!currentSession()) throw new Error('Вход изменился');
+    return data;
   } finally { clearTimeout(t); }
 }
 async function wakeFetch(path, opts) {
   try {
     return await apiFetch(path, opts, 12000);
   } catch (e) {
+    if (standalone || !currentSession() || e.status === 401 || (inTelegram && !initData)) throw e;
     if (!wakeToastShown) { wakeToastShown = true; toast('🌐 Сервер просыпается, подожди чуть-чуть…', 4000); }
     return await apiFetch(path, opts, 75000);
   }
 }
 async function syncToServer() {
-  if (!dirty) return;
-  dirty = false; lastSyncAt = Date.now();
-  try {
-    await apiFetch('/api/sync', { method: 'POST', headers: apiHeaders(), body: JSON.stringify({ state: S }), keepalive: true }, 20000);
-  } catch (e) { dirty = true; }
+  if (standalone || !scope || checkingServer || storageFailed || !currentSession()) return;
+  if (syncing) return syncing;
+  if (!dirty || !draft) return;
+  clearTimeout(syncTimer);
+  clearTimeout(flushTimer);
+  const request = loadNumber;
+  const sent = draft;
+  const body = JSON.stringify({ state:sent, revision:sent.revision, owner:scope, saveId:sent.saveId });
+  // Во время отправки снимок неизменен. Повторяем его целиком, не выполняя действие заново.
+  saveNotice('Сохраняем ферму…');
+  syncing = apiFetch('/api/sync', {method:'POST', headers:apiHeaders(), body, keepalive:true}, 20000)
+    .then(data => {
+      if (request !== loadNumber || !currentSession()) return;
+      if (data.owner !== scope || data.ok !== true || data.saveId !== sent.saveId ||
+          data.revision !== sent.revision + 1) throw new Error('Неверное подтверждение');
+      revision = S.revision = data.revision;
+      delete S.pendingSync;
+      delete S.saveId;
+      dirty = retryNeeded = false;
+      try {
+        cacheConfirmed();
+        localStorage.removeItem(pendingPrefix() + sent.saveId);
+        draft = null;
+        showReview();
+      } catch { storageError(); }
+    }).catch(error => {
+      if (request !== loadNumber || !currentSession()) return;
+      if (error.status === 409) return loadFromServer(true);
+      retryNeeded = true;
+      syncTimer = setTimeout(syncToServer, 15000);
+      saveNotice('Сервер не подтвердил запись. Копия на устройстве. Проверь сеть и повтори сохранение или открой ферму заново здесь.',
+        'Повторить сохранение', syncToServer);
+    }).finally(() => { syncing = null; });
+  return syncing;
 }
-async function loadFromServer() {
+
+// После перезапуска ищем только снимки подтверждённого владельца.
+// До появления отдельных ключей черновик мог лежать только в кэше профиля.
+function pendingCopies(cached) {
+  const copies = new Map();
+  if (cached?.pendingSync) copies.set(cached.saveId, cached);
+  const prefix = pendingPrefix();
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(prefix)) continue;
+    const item = JSON.parse(localStorage.getItem(key));
+    if (item?.v === 1 && item.pendingSync && key === prefix + item.saveId) copies.set(item.saveId, item);
+  }
+  return [...copies.values()];
+}
+async function loadFromServer(conflict = false) {
+  if (standalone || !currentSession()) return;
+  if (syncing && !conflict) return syncing;
+  const request = ++loadNumber;
+  checkingServer = true;
+  clearTimeout(syncTimer);
+  clearTimeout(flushTimer);
+  saveNotice();
+  showLogin('🌻 Загружаем ферму…');
+  let data;
   try {
-    const data = await wakeFetch('/api/state', { headers: apiHeaders() });
-    if (data && data.state && data.state.v === 1 && (data.state.updatedAt || 0) > (S.updatedAt || 0)) {
-      const fresh = freshState();
-      S = Object.assign(fresh, data.state);
-      S.upgrades = Object.assign(fresh.upgrades, data.state.upgrades || {});
-      S.water = Object.assign(fresh.water, data.state.water || {});
-      S.lastDaily = data.state.lastDaily || 0;
-      S.achievementsClaimed = data.state.achievementsClaimed || {};
-      S.giftsSent = data.state.giftsSent || {};
-      S.challenge = data.state.challenge || null;
-      S.challengeCount = data.state.challengeCount || 0;
-      store.set('happyfarm_v1', JSON.stringify(S));
-      renderAll();
-      toast('☁️ Прогресс загружен с сервера');
-    } else { dirty = true; syncToServer(); }
-  } catch (e) {}
+    data = await wakeFetch('/api/state', { headers: apiHeaders() });
+    if (request !== loadNumber || !currentSession()) return;
+    const owner = confirmedScope(data);
+    if (!owner || (scope && owner !== scope) || !Number.isSafeInteger(data.revision) ||
+        data.revision < 0 || (data.state !== null && data.state?.v !== 1)) {
+      throw new Error('Не удалось подтвердить сохранение');
+    }
+    scope = owner;
+  } catch (e) {
+    if (request !== loadNumber || !currentSession()) return;
+    showLogin('Не удалось подтвердить вход. Повторим через 30 секунд.');
+    setTimeout(() => {
+      if (request === loadNumber) loadFromServer(conflict);
+    }, 30000);
+    return;
+  }
+
+  starOffer = data.stars || starOffer;
+  rights = data.rights || {};
+  revision = data.revision;
+  retryNeeded = dirty = false;
+  try {
+    const cached = JSON.parse(localStorage.getItem(saveKey()));
+    const copies = draft ? [draft] : pendingCopies(cached);
+    // Даже при потере ответа сервер помнит, какой снимок принял.
+    const pending = copies.filter(item => !(item.saveId && item.saveId === data.lastSaveId &&
+      item.revision + 1 === revision && data.state));
+    if (!cached?.pendingSync && cached?.v === 1 && cached.revision > revision) pending.push(cached);
+    const resume = !conflict && pending.length === 1 && pending[0].pendingSync && pending[0].revision === revision;
+    if (!resume) {
+      for (const item of pending) archiveConflict(item, data);
+      if (pending.length && !data.state) {
+        showLogin('Серверная ферма не найдена. Копии сохранены. Не очищай данные игры. Проверь вход и открой ферму заново.');
+        return;
+      }
+    }
+    draft = resume ? pending[0] : null;
+    S = restoreState(draft || data.state || freshState(), starOffer.count);
+    S.revision = revision;
+    if (resume && draft.saveId) dirty = true;
+    else if (resume || !data.state) keepDraft();
+    else {
+      delete S.pendingSync;
+      delete S.saveId;
+      if (!cached?.pendingSync || copies.some(item => item.saveId === cached.saveId)) {
+        localStorage.setItem(saveKey(), JSON.stringify(S));
+      }
+    }
+    for (const item of copies) {
+      if (item.saveId && item.saveId !== draft?.saveId) localStorage.removeItem(pendingPrefix() + item.saveId);
+    }
+  } catch { return storageError(); }
+  checkingServer = false;
+  closeModal();
+  $('app').style.display = '';
+  if (dirty) syncToServer();
+  else showReview();
+  renderAll();
+  if (!dirty && !store.get(reviewKey())) toast('☁️ Прогресс загружен с сервера');
 }
 
 const DEMO_FARMERS = [
@@ -256,9 +496,9 @@ function demoFarm(id) {
   for (const ch of id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const farmer = DEMO_FARMERS.find(f => f.id === id) || DEMO_FARMERS[0];
-  const unlocked = plotsUnlocked(farmer.level);
+  const unlocked = legacyPlots(farmer.level);
   const cropKeys = Object.keys(CROPS).filter(k => CROPS[k].unlock <= farmer.level);
-  const plots = Array.from({ length: TOTAL_PLOTS }, (_, i) => {
+  const plots = Array.from({ length: LEGACY_SIZE }, (_, i) => {
     if (i >= unlocked || rnd() < 0.25) return null;
     const crop = cropKeys[Math.floor(rnd() * cropKeys.length)];
     const grow = CROPS[crop].grow * 1000;
@@ -395,19 +635,83 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+function refill(at) {
+  const w=S.water, max=waterMax();
+  if (at<w.t) return;
+  const add=Math.floor((at-w.t)/WATER_REGEN_MS);
+  w.n=Math.min(max,w.n+add);
+  w.t=w.n===max?at:w.t+add*WATER_REGEN_MS;
+}
+// Only planted crops create work. Jump directly to a refill or a pending visit.
+function nextDry(at) {
+  return S.plots.findIndex((p,i)=>p && ownsPlot(i) && !p.wateredAt && p.plantedAt<=at && !cropProgress(p,at).ready);
+}
 function regenWater() {
-  const w = S.water;
-  if (w.n >= WATER_MAX) { w.t = Date.now(); return; }
-  const add = Math.floor((Date.now() - w.t) / WATER_REGEN_MS);
-  if (add > 0) {
-    w.n = Math.min(WATER_MAX, w.n + add);
-    w.t += add * WATER_REGEN_MS;
-    if (w.n >= WATER_MAX) w.t = Date.now();
+  if (!canPlay()) return;
+  const now=Date.now(), h=S.helper;
+  let count=0;
+  if (hasHelper() && h.on) {
+    if (h.next && h.next <= now && !canStartAction()) return;
+    if (!h.next) h.next=now+WATER.step;
+    while (h.next<=now) {
+      const i=nextDry(h.next);
+      if (i<0) { h.next=0; break; }
+      refill(h.next);
+      if (!rights.bundle && !S.water.n) {
+        h.next=Math.max(h.next+1,S.water.t+WATER_REGEN_MS);
+        continue;
+      }
+      if (!rights.bundle) S.water.n--;
+      S.plots[i].wateredAt=h.next;
+      if (Math.floor(h.next/DAILY_MS)===challengePeriod()) bumpChallenge('water',1);
+      count++;
+      h.next+=WATER.step;
+    }
   }
+  refill(now);
+  if (count) {
+    S.counters.water+=count;
+    gainXp(count);
+    save(); renderQuests();
+  }
+}
+function toggleHelper() {
+  if (!hasHelper()) return;
+  regenWater();
+  S.helper.on=!S.helper.on;
+  S.helper.next=S.helper.on?Date.now()+WATER.step:0;
+  save();
+}
+function renderHelper(now) {
+  const el=$('helper');
+  el.hidden=!hasHelper();
+  $('cottage').hidden=el.hidden;
+  if (el.hidden) return;
+  const i=S.helper.on && (rights.bundle || S.water.n) ? nextDry(now) : -1;
+  const target=i<0?null:$('plot-'+i);
+  const x=target?target.offsetLeft+target.offsetWidth*0.12:32;
+  const y=target?target.offsetTop+target.offsetHeight*0.36:-40;
+  el.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px)';
+  el.classList.toggle('busy',i>=0);
+  const pouring=i>=0 && S.helper.next>now && S.helper.next-now<850;
+  el.classList.toggle('pouring',pouring);
+}
+function openWater() {
+  regenWater();
+  let html='<h3>💧 Вода · '+waterLabel()+'</h3><div class="hint">+1 каждые 15 мин до предела. Полив ускоряет рост в '+waterMult()+' раза.</div>';
+  if (hasHelper()) html+=zoneRow('Помощник',!S.helper.on?'Отдыхает':!rights.bundle&&!S.water.n?'Ждёт воду':'Поливает по очереди',zoneButton('toggle-helper','',S.helper.on?'Выключить':'Включить'));
+  html+='<div class="section-title">Постоянные улучшения</div><div class="hint">Тестовые цены. Оплата отключена.</div>';
+  for (const [k,p] of Object.entries(PREMIUM)) {
+    const price=priceFor(k,rights);
+    html+=zoneRow(p.name,price && price<p.price?'С учётом прошлых покупок':'',price?price+' ⭐':'✓');
+  }
+  html+=zoneButton('open-shop','','Улучшения');
+  showZone(html);
 }
 const waterLeftMs = () => Math.max(0, WATER_REGEN_MS - (Date.now() - S.water.t));
 function useWater() {
   regenWater();
+  if (rights.bundle) return true;
   if (S.water.n <= 0) {
     SFX.error(); haptic('warning');
     toast('💧 Вода кончилась! +1 через ' + fmtTime(Math.ceil(waterLeftMs() / 1000)), 2600);
@@ -467,10 +771,42 @@ function gainXp(n) {
 }
 const questProgressValue = track => track.direct ? S.level : (S.counters[track.key] || 0);
 
+function plotOffer(i) {
+  const { level, price } = PLOT_OFFERS[i - 2];
+  if (S.level < level) return { level, reason: 'Нужен уровень ' + level, reserve: 0 };
+  if (i !== S.ownedPlots) return { price, reason: 'Сначала №' + (S.ownedPlots + 1), reserve: 0 };
+  // Резерв этапа 1. Для шестой оставляем на все шесть посевов.
+  let reserve = 0;
+  if (i < STARTER_SIZE) {
+    const planted = i === STARTER_SIZE - 1 ? 0 : S.plots.slice(0, FIELD_SIZE).filter(Boolean).length;
+    reserve = (i + 1 - planted) * CROPS.wheat.seed;
+  }
+  if (i>=STARTER_SIZE && S.coins>=price && !canSpend(price)) reserve=CROPS.wheat.seed;
+  let reason = '';
+  if (i < STARTER_SIZE && !S.counters.harvest) reason = 'Собери урожай';
+  else if (S.coins < price + reserve) reason = 'Ещё ' + (price + reserve - S.coins) + ' 🪙';
+  return { price, reserve, reason };
+}
+
+function ownsPlot(i) {
+  return i >= 0 && (i < S.ownedPlots || (i >= FIELD_SIZE && i < S.plots.length));
+}
+
 function tapPlot(i) {
-  if (i >= plotsUnlocked(S.level)) {
-    SFX.error(); haptic('warning');
-    toast('🔒 Грядка откроется на уровне ' + Math.ceil((i - 3) / 2));
+  if (!canStartAction()) return;
+  regenWater();
+  if (!Number.isInteger(i) || i < 0 || i >= S.plots.length) return;
+  if (!ownsPlot(i)) {
+    const { price, reserve, reason } = plotOffer(i);
+    if (reason) {
+      toast(reason + (reserve && S.counters.harvest ? ' · оставь ' + reserve + ' 🪙 на посев' : ''));
+      return;
+    }
+    S.coins -= price;
+    S.ownedPlots++;
+    SFX.coin(); haptic('success');
+    toast('Грядка №' + (i + 1) + ' открыта! Осталось ' + S.coins + ' 🪙');
+    save(); renderAll();
     return;
   }
   const plot = S.plots[i];
@@ -481,11 +817,17 @@ function tapPlot(i) {
     const def = CROPS[plot.crop];
     S.barn[plot.crop] = (S.barn[plot.crop] || 0) + 1;
     S.counters.harvest++;
+    if (plot.crop === 'wheat') S.wheatCollected++;
+    const granted = grantStarter(S);
     bumpChallenge('harvest', 1);
     S.plots[i] = null;
     gainXp(def.xp);
     SFX.harvest(); haptic('medium');
     toast(def.emoji + ' +1 ' + def.name + ' в амбар · +' + def.xp + ' опыта');
+    if (granted) {
+      renderAnimals();
+      toast('🐔 Животноводство открыто! Оставь 1 пшеницу для курицы');
+    }
     save(); renderPlot(i); renderQuests();
   } else if (!plot.wateredAt) {
     if (!useWater()) return;
@@ -494,27 +836,38 @@ function tapPlot(i) {
     bumpChallenge('water', 1);
     gainXp(1);
     SFX.water(); haptic('light');
-    toast('💧 Полито! Растёт в ' + waterMult() + ' раза быстрее · осталось воды: ' + S.water.n);
+    toast('💧 Полито! Растёт в ' + waterMult() + ' раза быстрее · вода: ' + waterLabel());
     save(); renderPlot(i); renderQuests();
   } else {
     toast('⏳ ' + CROPS[plot.crop].name + ': ещё ' + fmtTime(p.left));
   }
 }
-function plantSeed(i, cropKey) {
+function plantSeed(i, cropKey, own=false) {
+  if (!canStartAction()) return;
+  if (!ownsPlot(i) || S.plots[i]) return;
   const def = CROPS[cropKey];
   if (S.level < def.unlock) { SFX.error(); toast('🔒 Откроется на уровне ' + def.unlock); return; }
-  if (S.coins < def.seed) { SFX.error(); haptic('warning'); toast('Не хватает монет! Продай урожай в амбаре 📦'); return; }
-  S.coins -= def.seed;
+  if (own && (cropKey!=='sunflower' || !S.barn.sowing)) return false;
+  if (!own && S.coins < def.seed) { SFX.error(); haptic('warning'); toast('Не хватает монет! Продай урожай в амбаре 📦'); return; }
+  regenWater();
+  if (hasHelper() && S.helper.on && nextDry(Date.now())<0) S.helper.next=Date.now()+WATER.step;
+  if (own) S.barn.sowing--; else S.coins -= def.seed;
   S.plots[i] = { crop: cropKey, plantedAt: Date.now(), wateredAt: null };
   SFX.plant(); haptic('light');
   closeModal(); save(); renderPlot(i); updateHud();
 }
-function feedAnimal(idx) {
+function feedAnimal(idx, useMix=false) {
   const a = S.animals[idx]; if (!a || a.fedAt) return;
   const def = ANIMALS[a.type];
-  if (S.coins < def.feed) { SFX.error(); haptic('warning'); toast('Не хватает монет на корм 🪙'); return; }
-  S.coins -= def.feed;
+  const food=useMix ? ALT_FEED[a.type] : def.feed;
+  if (!food || !(S.barn[food] > 0)) {
+    toast('Нужно: ' + feedInfo(def));
+    if (RECIPES[def.feed]) openWorkshop('Кормоцех');
+    return;
+  }
+  S.barn[food]--;
   a.fedAt = Date.now();
+  S.counters.feed++;
   bumpChallenge('feed', 1);
   SFX.animal(a.type); haptic('light');
   toast(def.emoji + ' Ням! Продукт будет через ' + fmtTime(def.produce));
@@ -535,10 +888,11 @@ function collectAnimal(idx) {
   save(); renderAnimals(); renderQuests();
 }
 function buyAnimal(type) {
+  if (!S.starterClaimed) return showGoal('starter');
   const def = ANIMALS[type];
   if (S.level < def.unlock) { SFX.error(); toast('🔒 Откроется на уровне ' + def.unlock); return; }
   if (S.animals.length >= pastureMax()) { SFX.error(); toast('Пастбище заполнено (' + pastureMax() + ' мест)'); return; }
-  if (S.coins < def.cost) { SFX.error(); haptic('warning'); toast('Не хватает монет 🪙'); return; }
+  if (!canSpend(def.cost)) { SFX.error(); haptic('warning'); toast('Не хватает монет или запаса на посев'); return; }
   S.coins -= def.cost;
   S.animals.push({ type, fedAt: null });
   S.counters.animalsBought++;
@@ -555,7 +909,8 @@ function askSellAnimal(idx) {
   openModal('<h3>💸 Продать животное?</h3>' +
     '<div class="shop-item">' + spriteHTML(def.sprite) +
     '<div class="si-info"><div class="si-name">' + def.emoji + ' ' + def.name + '</div>' +
-    '<div class="si-meta">Покупка стоила ' + def.cost + ' 🪙 · вернётся только ' + refund + ' 🪙 (в минус!)</div></div></div>' +
+    '<div class="si-meta">Цена продажи ' + refund + ' 🪙' +
+    (a.type === 'chicken' ? ' · Бесплатную курицу дают только один раз.' : '') + '</div></div></div>' +
     '<div class="row-btns"><button class="btn plain" data-action="close-modal">Оставить</button>' +
     '<button class="btn red" data-action="sell-animal-yes" data-idx="' + idx + '">Продать за ' + refund + ' 🪙</button></div>');
   paintSprites($('modal-root'));
@@ -572,7 +927,7 @@ function sellAnimal(idx) {
 }
 function sellItem(key, all) {
   const have = S.barn[key] || 0;
-  if (!have) return;
+  if (!have || !ITEMS[key]?.sell) return;
   const n = all ? have : 1;
   const sum = sellPrice(key) * n;
   S.barn[key] -= n;
@@ -589,7 +944,7 @@ function sellAll() {
   let sum = 0, count = 0;
   for (const k of Object.keys(S.barn)) {
     const n = S.barn[k] || 0;
-    if (n > 0) { sum += sellPrice(k) * n; count += n; S.barn[k] = 0; }
+    if (n > 0 && ITEMS[k]?.sell) { sum += sellPrice(k) * n; count += n; S.barn[k] = 0; }
   }
   if (!count) { toast('Амбар пуст 📦'); return; }
   S.coins += sum;
@@ -601,11 +956,13 @@ function sellAll() {
   save(); updateHud(); renderQuests(); openBarn();
 }
 function buyUpgrade(key) {
+  regenWater();
+  if (key==='tank' && (rights.bundle||rights.tank)) return;
   const u = UPGRADES[key];
   const lvl = S.upgrades[key] || 0;
   if (lvl >= u.max) { toast('Максимальный уровень!'); return; }
   const cost = upgradeCost(key, lvl);
-  if (S.coins < cost) { SFX.error(); haptic('warning'); toast('Не хватает монет 🪙'); return; }
+  if (!canSpend(cost)) { SFX.error(); haptic('warning'); toast('Не хватает монет или запаса на посев'); return; }
   S.coins -= cost;
   S.upgrades[key] = lvl + 1;
   SFX.levelup(); haptic('success');
@@ -652,6 +1009,7 @@ function openDaily() {
   openModal(html);
 }
 function claimDaily() {
+  if (!canStartAction()) return;
   if (!dailyReady()) { SFX.error(); toast('⏳ Бонус ещё не готов'); return; }
   const r = dailyReward();
   S.lastDaily = Date.now();
@@ -666,15 +1024,17 @@ function claimDaily() {
 
 function openAchievements() {
   SFX.click();
-  let html = '<h3>🏅 Достижения</h3><div class="hint">Выполняй задачи — получай монеты!</div>';
+  let html = '<h3>🏅 Достижения</h3><div class="hint">Забирай бесплатные грядки и монеты!</div>';
   let done = 0;
   ACHIEVEMENTS.forEach(a => {
     const completed = a.check();
     const claimed = !!S.achievementsClaimed[a.id];
+    const progress = a.plot ? ' ' + Math.min(S.counters[a.key], a.target) + '/' + a.target : '';
+    const reward = a.plot ? '1 бесплатная грядка' : a.reward + ' 🪙';
     if (completed) done++;
     html += '<div class="quest' + (completed ? ' done' : '') + '"' + (claimed ? ' style="opacity:.5"' : '') + '>' +
       '<div class="qinfo"><div class="qname">' + a.emoji + ' ' + a.name + '</div>' +
-      '<div class="qmeta">' + a.desc + ' · награда: ' + a.reward + ' 🪙' + (claimed ? ' · ✅ получено' : '') + '</div></div>' +
+      '<div class="qmeta">' + a.desc + progress + ' · награда: ' + reward + (claimed ? ' · ✅ получено' : '') + '</div></div>' +
       (completed && !claimed ? '<button class="btn small green" data-action="claim-achievement" data-id="' + a.id + '">Забрать</button>' : '') +
       '</div>';
   });
@@ -685,54 +1045,29 @@ function claimAchievement(id) {
   const a = ACHIEVEMENTS.find(x => x.id === id);
   if (!a || S.achievementsClaimed[id] || !a.check()) return;
   S.achievementsClaimed[id] = Date.now();
-  S.coins += a.reward;
-  S.counters.earned += a.reward;
-  bumpChallenge('earn', a.reward);
+  if (a.plot) {
+    S.plots.push(null);
+    renderFarm();
+    toast('🌱 Грядка №' + S.plots.length + ' открыта в конце поля!');
+  } else {
+    S.coins += a.reward;
+    S.counters.earned += a.reward;
+    bumpChallenge('earn', a.reward);
+    toast(a.emoji + ' ' + a.name + ': +' + a.reward + ' 🪙');
+  }
   SFX.coin(); haptic('success');
-  toast(a.emoji + ' ' + a.name + ': +' + a.reward + ' 🪙');
   save(); updateHud();
   openAchievements();
 }
 
-function openGifts() {
-  SFX.click();
-  let html = '<h3>🎁 Подарки друзьям</h3>' +
-    '<div class="hint">Подари другу 10 🪙. Раз в 30 минут на каждого.</div>';
-  const list = friendsCache || [];
-  if (!list.length) {
-    html += '<div class="hint">Сначала загляни во вкладку «Друзья» и нажми «Обновить».</div>';
-  } else {
-    list.forEach(f => {
-      if (f.me) return;
-      const lastSent = S.giftsSent[f.id] || 0;
-      const canSend = Date.now() - lastSent >= GIFT_CD_MS;
-      const cdLeft = canSend ? 0 : Math.ceil((GIFT_CD_MS - (Date.now() - lastSent)) / 1000);
-      html += '<div class="shop-item">' +
-        '<div class="upg-ico">👤</div>' +
-        '<div class="si-info"><div class="si-name">' + escapeHtml(f.name) + '</div>' +
-        '<div class="si-meta">ур. ' + f.level + (canSend ? '' : ' · можно через ' + fmtTime(cdLeft)) + '</div></div>' +
-        (canSend
-          ? '<button class="btn small" data-action="send-gift" data-id="' + f.id + '"' + (S.coins < GIFT_COST ? ' disabled' : '') + '>' + GIFT_COST + ' 🪙</button>'
-          : '<span class="upg-max">⏳</span>') +
-      '</div>';
-    });
-  }
-  openModal(html);
-}
-function sendGift(friendId) {
-  const lastSent = S.giftsSent[friendId] || 0;
-  if (Date.now() - lastSent < GIFT_CD_MS) { SFX.error(); return; }
-  if (S.coins < GIFT_COST) { SFX.error(); haptic('warning'); toast('Не хватает монет! Нужно ' + GIFT_COST + ' 🪙'); return; }
-  S.coins -= GIFT_COST;
-  S.giftsSent[friendId] = Date.now();
-  SFX.coin(); haptic('success');
-  toast('🎁 Подарок отправлен!');
-  save(); updateHud();
-  openGifts();
-}
-
 function updateHud() {
   regenWater();
+  $('achievement-badge').hidden = !ACHIEVEMENTS.some(a => !S.achievementsClaimed[a.id] && a.check());
+  renderPinned();
+  for (let i = S.ownedPlots; i < FIELD_SIZE; i++) {
+    const offer = plotOffer(i);
+    if (plotSig[i] !== offer.reason + ':' + offer.reserve) renderPlot(i);
+  }
   const coinsEl = $('hud-coins'); if (coinsEl) coinsEl.textContent = S.coins;
   const levelEl = $('hud-level'); if (levelEl) levelEl.textContent = 'ур. ' + S.level;
   const nameEl = $('hud-name'); if (nameEl) nameEl.textContent = S.name;
@@ -741,8 +1076,9 @@ function updateHud() {
   const musicEl = $('music-btn'); if (musicEl) musicEl.classList.toggle('off', !S.music);
   const wEl = $('hud-water');
   if (wEl) {
-    wEl.textContent = '💧 ' + S.water.n + '/' + WATER_MAX;
-    wEl.title = S.water.n < WATER_MAX ? '+1 через ' + fmtTime(Math.ceil(waterLeftMs() / 1000)) : 'Полный запас';
+    $('hint-mult').textContent=waterMult();
+    wEl.textContent = '💧 ' + waterLabel();
+    wEl.title = !rights.bundle && S.water.n < waterMax() ? '+1 через ' + fmtTime(Math.ceil(waterLeftMs() / 1000)) : 'Полный запас';
   }
   const pc = $('pasture-count'); if (pc) pc.textContent = S.animals.length + '/' + pastureMax();
   const db = $('daily-btn'); if (db) db.classList.toggle('ready', dailyReady());
@@ -754,15 +1090,18 @@ function renderPlot(i) {
   const ctx = canvas.getContext('2d');
   canvas.dataset.painted = '';
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const unlocked = i < plotsUnlocked(S.level);
+  const unlocked = ownsPlot(i);
   const plot = S.plots[i];
   el.classList.toggle('locked', !unlocked);
   let sig, badge = '', bar = '', lvlReq = '';
   if (!unlocked) {
-    sig = 'locked';
+    const { level, price, reserve, reason } = plotOffer(i);
+    sig = reason + ':' + reserve;
     FarmSprites.drawSoil(ctx, 0, 0, 1, false);
-    FarmSprites.drawSprite(ctx, 'lock', 0, 0, 4);
-    lvlReq = '<div class="lvl-req">ур. ' + Math.ceil((i - 3) / 2) + '</div>';
+    lvlReq = level ? '<div class="lvl-req"><strong>🔒 Ур. ' + level + '</strong></div>' :
+      '<div class="lvl-req' + (reason ? '' : ' available') + '"><strong>' +
+      price + ' 🪙</strong>' + (reason || 'Купить') +
+      (reserve ? '<small>+' + reserve + ' на посев</small>' : '') + '</div>';
   } else if (!plot) {
     sig = 'empty';
     FarmSprites.drawSoil(ctx, 0, 0, 1, false);
@@ -784,30 +1123,49 @@ function renderPlot(i) {
 }
 function renderFarm() {
   const grid = $('plot-grid');
-  if (!grid.children.length) {
+  grid.classList.toggle('sun-gold',S.sunStep>=7);
+  const trophies=$('sun-trophies');
+  if (trophies.dataset.step!==String(S.sunStep)) {
+    trophies.dataset.step=S.sunStep;
+    trophies.innerHTML=[[2,'barrel','Бочка'],[5,'scarecrow','Пугало'],[6,'goldDrop','Редкая карта «Золотая капля»']]
+      .filter(([step])=>S.sunStep>=step)
+      .map(([,sprite,title])=>'<span>'+spriteHTML(sprite)+title+'</span>').join('');
+    paintSprites(trophies);
+  }
+  const count = S.plots.length;
+  if (grid.children.length !== count) {
     let html = '';
-    for (let i = 0; i < TOTAL_PLOTS; i++) {
+    for (let i = 0; i < count; i++) {
       html += '<div class="plot" id="plot-' + i + '" data-action="plot" data-idx="' + i + '"><canvas width="64" height="64"></canvas></div>';
     }
     grid.innerHTML = html;
   }
-  for (let i = 0; i < TOTAL_PLOTS; i++) renderPlot(i);
+  for (let i = 0; i < count; i++) renderPlot(i);
 }
 const animalSig = [];
+function feedInfo(def) {
+  const key = def.feed;
+  return ITEMS[key].name + ' ×1 · есть ' + (S.barn[key] || 0) + ' · ' + (RECIPES[key] ? 'Цеха → Кормоцех' : 'Грядки, ур. ' + CROPS[key].unlock);
+}
 function renderAnimals() {
   const list = $('animal-list');
-  let html = '';
+  let html = S.sunStep>=4 ? '<div class="sun-banner">🌻 🌿 🐾 Солнечное пастбище 🌿 🌻</div>' : '';
   S.animals.forEach((a, idx) => {
     const def = ANIMALS[a.type];
     const p = animalProgress(a, Date.now());
     animalSig[idx] = a.type + ':' + (p.ready ? 'r' : p.fed ? 'f' : 'h');
     let state, action;
-    if (!p.fed) { state = 'Проголодалась! Покорми за ' + def.feed + ' 🪙'; action = '<button class="btn small" data-action="feed" data-idx="' + idx + '">🌾 Кормить</button>'; }
+    if (!p.fed) { state = feedInfo(def); action = '<button class="btn small" data-action="feed" data-idx="' + idx + '">Кормить</button>'; }
     else if (p.ready) { state = ITEMS[def.item].emoji + ' Готово! Собирай скорее'; action = '<button class="btn small green" data-action="collect" data-idx="' + idx + '">Собрать</button>'; }
     else { state = 'Готовит продукт… ' + fmtTime(p.left); action = ''; }
+    const mix=ALT_FEED[a.type];
+    if (!p.fed && mix && S.barn[mix]) {
+      state+='<br>'+ITEMS[mix].name+' ×1 · есть '+S.barn[mix];
+      action='<div class="food-options">'+action+zoneButton('feed-mix',idx,'Смесь')+'</div>';
+    }
     html += '<div class="animal-card" id="animal-' + idx + '">' + spriteHTML(def.sprite) +
       '<div class="info"><div class="aname">' + def.emoji + ' ' + def.name +
-      ' <button class="sell-x" data-action="sell-animal" data-idx="' + idx + '" title="Продать (в минус)">💸</button></div>' +
+      ' <button class="sell-x" data-action="sell-animal" data-idx="' + idx + '" title="Продать">💸</button></div>' +
       '<div class="astate" id="astate-' + idx + '">' + state + '</div>' +
       '<div class="bar"><i id="abar-' + idx + '" style="width:' + Math.round(p.frac * 100) + '%"></i></div></div>' + action + '</div>';
   });
@@ -818,9 +1176,68 @@ function renderAnimals() {
   paintSprites(list);
   updateHud();
 }
+function grantStarter(state) {
+  if (state.starterClaimed || state.wheatCollected < WHEAT_GOAL) return false;
+  state.starterClaimed = true;
+  state.animals.push({ type: 'chicken', fedAt: null });
+  return true;
+}
+
+function goalInfo(key) {
+  if (typeof key !== 'string') return null;
+  if (key === 'starter') return {
+    title: 'Собери пшеницу', value: S.wheatCollected, target: WHEAT_GOAL,
+    detail: 'Откроется животноводство. Первая курица бесплатно! Оставь 1 пшеницу на корм. Продажа не сбросит счётчик.'
+  };
+  if (key.startsWith('crop:')) {
+    const crop = CROPS[key.slice(5)];
+    if (!crop) return null;
+    return { title: crop.emoji + ' ' + crop.name, value: S.level, target: crop.unlock,
+      detail: 'Откроется на уровне ' + crop.unlock + '. Получай опыт за урожай и продажи.' };
+  }
+  const track = QUEST_TRACKS.find(t => t.key === key);
+  if (!track) return null;
+  return { title: track.name, value: questProgressValue(track),
+    target: questTarget(track, S.questTiers[key] || 0) };
+}
+
+function trackButton(key) {
+  return '<button class="btn small plain" data-action="track" data-key="' + key + '">' +
+    (S.trackedGoal === key ? 'Убрать' : 'Отслеживать') + '</button>';
+}
+
+function goalCard(key) {
+  const goal = goalInfo(key);
+  if (!goal) return '';
+  const shown = Math.min(goal.value, goal.target);
+  return '<div class="quest"><div class="qinfo"><div class="qname">' + goal.title +
+    ' · ' + (key.startsWith('crop:') ? 'ур. ' : '') + shown + '/' + goal.target +
+    (shown === goal.target ? ' ✅' : '') + '</div><div class="bar"><i style="width:' +
+    (100 * shown / goal.target) + '%"></i></div></div>' + trackButton(key) + '</div>';
+}
+
+function showGoal(key) {
+  const goal = goalInfo(key);
+  openModal('<h3>🔒 ' + (key === 'starter' ? 'Животноводство' : goal.title) +
+    '</h3><div class="hint">' + goal.detail + '</div>' + goalCard(key));
+}
+
+let lastCard = '';
+function renderPinned() {
+  const card = goalCard(S.trackedGoal);
+  const el = $('pinned-goal');
+  if (lastCard !== card) {
+    lastCard = card;
+    el.innerHTML = card;
+  }
+  document.querySelector('[data-tab="animals"] .ico').textContent = S.starterClaimed ? '🐔' : '🔒';
+}
+
 function renderQuests() {
   const list = $('quest-list');
-  let html = '';
+  let html = S.starterClaimed ? '' :
+    '<div class="hint">🐔 ' + goalInfo('starter').detail + '</div>' + goalCard('starter');
+  html += gardenGoal() + sunGoalCard();
   const ch = challengeInfo();
   const chDone = ch.c.done;
   const chClaimed = ch.c.claimed;
@@ -832,6 +1249,7 @@ function renderQuests() {
     (chDone && !chClaimed ? '<button class="btn small green" data-action="claim-challenge">Забрать</button>' : '') +
     '</div>';
   QUEST_TRACKS.forEach(track => {
+    if (track.unlock > S.level) return;
     const tier = S.questTiers[track.key] || 0;
     const target = questTarget(track, tier);
     const val = questProgressValue(track);
@@ -843,7 +1261,7 @@ function renderQuests() {
       '<div class="qmeta">' + shown + '/' + target + ' ' + track.unit +
       ' · награда: ' + r.coins + ' 🪙' + (r.xp ? ' + ' + r.xp + ' опыта' : '') + '</div>' +
       '<div class="bar"><i style="width:' + Math.min(100, Math.round(100 * val / target)) + '%"></i></div></div>' +
-      (done ? '<button class="btn small green" data-action="claim" data-key="' + track.key + '">Забрать</button>' : '') +
+      (done ? '<button class="btn small green" data-action="claim" data-key="' + track.key + '">Забрать</button>' : trackButton(track.key)) +
       '</div>';
   });
   list.innerHTML = html;
@@ -900,8 +1318,11 @@ async function visitFarm(id) {
   let html = '<h3>🏡 Ферма: ' + escapeHtml(farm.name) + '</h3>' +
     '<div class="hint">ур. ' + farm.level + (farm.demo ? ' · демо-ферма (офлайн)' : ' · нажми на грядку с 💧 — поможешь другу и получишь +5 🪙') + '</div>' +
     '<div class="visit-grid">';
+  const owned = Math.max(farm.ownedPlots || legacyPlots(farm.level),
+    farm.plots.slice(0, FIELD_SIZE).reduce((n, plot, i) => plot ? i + 1 : n, 0));
   farm.plots.forEach((p, i) => {
-    const unlocked = i < plotsUnlocked(farm.level);
+    if (i < FIELD_SIZE && i >= Math.max(STARTER_SIZE, owned)) return;
+    const unlocked = i < owned || i >= FIELD_SIZE;
     const spriteName = !unlocked ? 'lock' : p ? cropSprite(p.crop, p.stage, p.ready) : 'none';
     const inner = '<canvas width="64" height="64" data-sprite="' + spriteName +
       '" data-soil="' + (p && p.watered ? 'wet' : 'dry') + '"></canvas>';
@@ -934,11 +1355,11 @@ async function helpWater(id, idx) {
       save(); updateHud(); renderQuests();
       visitFarm(id);
     } else {
-      S.water.n = Math.min(WATER_MAX, S.water.n + 1); updateHud();
+      if (!rights.bundle) S.water.n = Math.min(waterMax(), S.water.n + 1); updateHud();
       toast(r.error || 'Эту грядку уже полили 💧');
     }
   } catch (e) {
-    S.water.n = Math.min(WATER_MAX, S.water.n + 1); updateHud();
+    if (!rights.bundle) S.water.n = Math.min(waterMax(), S.water.n + 1); updateHud();
     toast('Нужно подключение к серверу 🌐');
   }
 }
@@ -953,19 +1374,7 @@ const PET_MESSAGES = {
 async function petAnimal(id, idx) {
   try {
     const r = await apiFetch('/api/pet', { method: 'POST', headers: apiHeaders(), body: JSON.stringify({ targetId: id, animalIndex: idx }) }, 20000);
-    if (r.result === 'followed') {
-      if (S.animals.length >= pastureMax()) {
-        toast('🏡 Пастбище уже заполнено — животное не осталось');
-        return;
-      }
-      S.animals.push({ type: r.type, fedAt: null });
-      SFX.animal(r.type); haptic('success');
-      toast(ANIMALS[r.type].emoji + ' ' + ANIMALS[r.type].name + ' увязалась за тобой и осталась на ферме!', 3000);
-      save(); renderAnimals(); updateHud();
-      visitFarm(id);
-    } else if (r.result === 'full') {
-      SFX.error(); toast('🏡 На пастбище нет свободных мест');
-    } else if (r.result === 'cooldown') {
+    if (r.result === 'cooldown') {
       toast('🐾 Животное гуляет — погладь попозже');
     } else if (r.result === 'happy') {
       SFX.animal(r.type || 'chicken'); haptic('light');
@@ -976,29 +1385,71 @@ async function petAnimal(id, idx) {
   } catch (e) { toast('Нужно подключение к серверу 🌐'); }
 }
 
+function cropRow(key, locked) {
+  return locked ? '<div class="shop-item locked" data-action="goal" data-key="crop:' + key + '">' :
+    '<div class="shop-item">';
+}
+
 function openSeedPicker(plotIdx) {
   SFX.click();
   let html = '<h3>🌱 Что посадим?</h3>';
-  for (const key of Object.keys(CROPS)) {
+  if (S.barn.sowing && S.level>=CROPS.sunflower.unlock)
+    html+=zoneRow('🌻 Свои семена ×'+S.barn.sowing,'Один пакет на грядку, без доплаты',zoneButton('own-seed',plotIdx,'Посадить'));
+  for (const key of Object.keys(CROPS).sort((a,b)=>CROPS[a].unlock-CROPS[b].unlock)) {
     const c = CROPS[key];
     const locked = S.level < c.unlock;
     const poor = S.coins < c.seed;
     const growSec = Math.round(c.grow * (1 - 0.08 * (S.upgrades.fert || 0)));
-    html += '<div class="shop-item' + (locked ? ' locked' : '') + '">' + spriteHTML(c.sprite) +
+    html += cropRow(key, locked) + spriteHTML(c.sprite) +
       '<div class="si-info"><div class="si-name">' + c.emoji + ' ' + c.name + '</div>' +
       '<div class="si-meta">⏱ ' + fmtTime(growSec) + ' · продажа ' + sellPrice(key) + ' 🪙 · +' + c.xp + ' опыта' +
       (locked ? '<br>🔒 уровень ' + c.unlock : '') + '</div></div>' +
-      '<button class="btn small" data-action="seed" data-crop="' + key + '" data-idx="' + plotIdx + '"' +
-      (locked || poor ? ' disabled' : '') + '>' + c.seed + ' 🪙</button></div>';
+      (locked ? '<button class="btn small plain">' :
+        '<button class="btn small" data-action="seed" data-crop="' + key + '" data-idx="' + plotIdx + '"' +
+        (poor ? ' disabled' : '') + '>') + c.seed + ' 🪙</button></div>';
   }
-  html += '<div class="hint">💧 Полив ускоряет рост в ' + waterMult() + ' раза. Запас воды: ' + S.water.n + '/' + WATER_MAX + ' (+1 каждые 15 мин)</div>';
+  html += '<div class="hint">💧 Полив ускоряет рост в ' + waterMult() + ' раза. Запас воды: ' + waterLabel() + ' (+1 каждые 15 мин)</div>';
   openModal(html);
   paintSprites($('modal-root'));
 }
+async function checkStarPlots(attempts = 1) {
+  for (let n = 0; n < attempts; n++) {
+    if (n) await new Promise(resolve => setTimeout(resolve, 1500));
+    const offer = await apiFetch('/api/stars', { headers: apiHeaders() });
+    if (offer.count <= starOffer.count) continue;
+    starOffer = offer;
+    S = restoreState(S, offer.count);
+    save();
+    renderFarm();
+    closeModal();
+    toast('🌱 Грядка открыта в конце поля! Куплено ' + offer.count + ' из 3');
+    return true;
+  }
+  return false;
+}
+
+async function buyStarPlot() {
+  if (buyingPlot || !starOffer.enabled || starOffer.count >= 3 || !tg?.openInvoice) return;
+  buyingPlot = true;
+  try {
+    if (await checkStarPlots()) return;
+    const { link } = await apiFetch('/api/stars/invoice', {
+      method: 'POST', headers: apiHeaders(), body: JSON.stringify({ count: starOffer.count })
+    });
+    const status = await new Promise(resolve => tg.openInvoice(link, resolve));
+    if (status === 'cancelled') return;
+    if (status === 'failed') return toast('Оплата не прошла');
+    if (!await checkStarPlots(8)) toast('Ждём подтверждения. Проверь покупку в магазине.', 5000);
+  } catch {
+    toast('Нет подтверждения. Проверь покупку в магазине.', 5000);
+  } finally { buyingPlot = false; }
+}
+
 function openShop() {
   SFX.click();
   let html = '<h3>🛒 Магазин</h3><div class="section-title">⬆️ Улучшения</div>';
   for (const key of Object.keys(UPGRADES)) {
+    if (key==='tank' && (rights.bundle||rights.tank)) continue;
     const u = UPGRADES[key];
     const lvl = S.upgrades[key] || 0;
     const maxed = lvl >= u.max;
@@ -1010,14 +1461,27 @@ function openShop() {
         '<button class="btn small" data-action="buy-upgrade" data-key="' + key + '"' + (S.coins < cost ? ' disabled' : '') + '>' + cost + ' 🪙</button>') +
       '</div>';
   }
+  const canPay = starOffer.enabled && inTelegram && tg.openInvoice;
+  html += '<div class="section-title">🌱 Дополнительная земля</div>' +
+    '<div class="shop-item"><div class="si-info"><div class="si-name">Грядка навсегда · ' +
+    starOffer.count + '/3</div><div class="si-meta">' +
+    (starOffer.count === 3 ? 'Все три грядки открыты' :
+      'По одной за ' + starOffer.price + ' ⭐ с 1-го уровня. ' +
+      (canPay ? 'Появится в конце поля.' : inTelegram ? 'Продажи пока закрыты.' : 'Покупка в Telegram.')) +
+    '</div></div>' + (canPay && starOffer.count < 3 ?
+      '<button class="btn small" data-action="buy-star-plot">' + starOffer.price + ' ⭐</button>' : '') + '</div>';
+  if (canPay && starOffer.count < 3) html += '<button class="btn plain wide" data-action="check-stars">Проверить покупку</button>';
   html += '<div class="section-title">🐾 Животные</div>';
-  for (const key of Object.keys(ANIMALS)) {
+  if (!S.starterClaimed) {
+    html += goalCard('starter') + '<div class="hint">' + goalInfo('starter').detail + '</div>';
+  }
+  for (const key of S.starterClaimed ? Object.keys(ANIMALS) : []) {
     const a = ANIMALS[key];
     const locked = S.level < a.unlock;
     const item = ITEMS[a.item];
     html += '<div class="shop-item' + (locked ? ' locked' : '') + '">' + spriteHTML(a.sprite) +
       '<div class="si-info"><div class="si-name">' + a.emoji + ' ' + a.name + '</div>' +
-      '<div class="si-meta">корм ' + a.feed + ' 🪙 → ' + item.emoji + ' ' + item.name.toLowerCase() + ' за ' + fmtTime(a.produce) +
+      '<div class="si-meta">корм ' + feedInfo(a) + ' → ' + item.emoji + ' ' + item.name.toLowerCase() + ' за ' + fmtTime(a.produce) +
       ' (продажа ' + sellPrice(a.item) + ' 🪙)' + (locked ? '<br>🔒 уровень ' + a.unlock : '') + '</div></div>' +
       '<button class="btn small" data-action="buy-animal" data-type="' + key + '"' +
       (locked || S.coins < a.cost || S.animals.length >= pastureMax() ? ' disabled' : '') + '>' + a.cost + ' 🪙</button></div>';
@@ -1026,7 +1490,7 @@ function openShop() {
   for (const key of Object.keys(CROPS)) {
     const c = CROPS[key];
     const locked = S.level < c.unlock;
-    html += '<div class="shop-item' + (locked ? ' locked' : '') + '">' + spriteHTML(c.sprite) +
+    html += cropRow(key, locked) + spriteHTML(c.sprite) +
       '<div class="si-info"><div class="si-name">' + c.emoji + ' ' + c.name + '</div>' +
       '<div class="si-meta">семена ' + c.seed + ' 🪙 · ⏱ ' + fmtTime(c.grow) + ' · продажа ' + sellPrice(key) + ' 🪙' +
       (locked ? '<br>🔒 уровень ' + c.unlock : '') + '</div></div></div>';
@@ -1034,17 +1498,377 @@ function openShop() {
   openModal(html);
   paintSprites($('modal-root'));
 }
+// Protect the last wheat seed if a purchase would leave no way to earn.
+function canSpend(price) {
+  return S.coins>=price && (S.coins-price>=CROPS.wheat.seed || S.plots.some(Boolean) ||
+    barnUsed()>0 || Object.keys(S.jobs).length>0 || Object.keys(S.garden).length>0 ||
+    S.animals.some(a=>a.fedAt) || eligibleFish(S.gear).length>0);
+}
+function buyGear(k) {
+  const cost = FISHING[k].prices[S.gear[k]];
+  if (S.level<FISHING.unlock || S.cast || !cost || !canSpend(cost)) return false;
+  S.coins-=cost;
+  S.gear[k]++;
+  save(); return true;
+}
+function castLine() {
+  const now=Date.now(), pool = eligibleFish(S.gear);
+  if (!pool.length || S.cast || now<S.castAfter || S.level<FISHING.unlock) return false;
+  if (barnUsed()>=barnCap()) { toast('Амбар полон'); return false; }
+  let pick=Math.random()*pool.reduce((n,k)=>n+FISH[k].weight,0);
+  const key=pool.find(k=>(pick-=FISH[k].weight)<0);
+  S.cast={key,start:now+1000*FISHING.bite,center:0.25+Math.random()*0.5};
+  S.castAfter=now+1000*FISHING.rest;
+  save(); return true;
+}
+function gauge(now) {
+  const f=S.cast,d=FISH[f.key], t=(now-f.start)/1000;
+  const speed=d.speed*(1-FISHING.rodSlow*(S.gear.rod-1));
+  const width=d.width+FISHING.reelWidth*(S.gear.reel-1);
+  const pos=1-Math.abs(1-Math.max(0,t)*speed%2);
+  return {pos,width,t,hit:t>=0 && t<FISHING.duration && Math.abs(pos-f.center)<=width/2};
+}
+function strike() {
+  if (!S.cast) return;
+  const p=gauge(Date.now()), key=S.cast.key;
+  if (p.t<0) return;
+  if (p.hit && barnUsed()<barnCap()) {
+    S.barn[key]=(S.barn[key]||0)+1;
+    S.cast=null;
+    gainXp(FISHING.xp); save(); return 'Улов! '+FISH[key].name+' +1 в Амбар';
+  }
+  S.cast=null;
+  save();
+  return p.hit?'Амбар полон, рыба отпущена':'Ушла рыба · '+FISH[key].name;
+}
+let fishingFrame;
+function moveFloat() {
+  const marker=$('float');
+  if (!marker || !S.cast) return;
+  const p=gauge(Date.now());
+  if (p.t>=FISHING.duration) return openLake(strike());
+  marker.style.left=p.pos*100+'%';
+  $('strike').disabled=p.t<0;
+  $('strike').textContent=p.t<0?'Поклёвка через '+Math.ceil(-p.t)+' с':'Стоп!';
+  fishingFrame=requestAnimationFrame(moveFloat);
+}
+function openLake(message='') {
+  cancelAnimationFrame(fishingFrame);
+  if (S.cast && gauge(Date.now()).t>=FISHING.duration) message=strike();
+  const pool=eligibleFish(S.gear), ready=S.level>=FISHING.unlock;
+  let html='<h3 id="lake">🎣 Пруд</h3>';
+  if (message) html+='<div class="section-title">'+message+'</div>';
+  if (S.cast) {
+    const p=gauge(Date.now());
+    html+='<div class="hint">'+FISH[S.cast.key].name+' · Останови бегунок в полосатой зоне за '+FISHING.duration+' с</div>'+
+      '<div class="pond"><div class="gauge"><i style="left:'+100*(S.cast.center-p.width/2)+'%;width:'+100*p.width+'%"></i><b id="float"></b></div></div>'+
+      '<button class="btn wide" data-action="strike" id="strike">Стоп!</button>';
+  } else {
+    const waiting=S.castAfter>Date.now();
+    html+='<div class="hint">Бесплатный заброс каждые '+FISHING.rest+' с. Снасти остаются.</div>'+
+      zoneButton('cast','',!ready?'Откроется на ур. '+FISHING.unlock:!pool.length?'Собери три снасти':waiting?timer(S.castAfter):'Забросить',!ready||!pool.length||waiting);
+    for(const k of gearKeys) {
+      const d=FISHING[k], cost=d.prices[S.gear[k]];
+      html+=zoneRow(d.name+' '+S.gear[k]+'/'+d.prices.length,d.effect, cost?zoneButton('gear',k,cost+' 🪙',!ready||!canSpend(cost)):'✓');
+    }
+    const total=pool.reduce((s,k)=>s+FISH[k].weight,0);
+    for(const [k,d] of Object.entries(FISH)) {
+      html+=zoneRow(d.name+' · '+sellPrice(k)+' 🪙',gearKeys.map(g=>FISHING[g].name+' '+d[g]).join(', '),
+        pool.includes(k)?Math.round(100*d.weight/total)+'%':'🔒',spriteHTML('fish'));
+    }
+  }
+  showZone(html);
+  if (S.cast) { document.querySelector('.modal').scrollTop=0; moveFloat(); }
+}
+function treeAction(k) {
+  const d = TREES[k], old = S.garden[k], now = Date.now();
+  if (!d || S.level<d.unlock || (k==='peach' && !rights.peach)) return false;
+  if (!old) {
+    if (S.coins < d.cost) return false;
+    S.coins -= d.cost;
+    S.garden[k] = fruitCycle(k,1,now,rights.seed);
+  } else {
+    if (old.end>now) return false;
+    if (barnUsed()+old.qty>barnCap()) { toast('Нужно свободных мест: '+old.qty); return false; }
+    S.garden[k] = fruitCycle(k,old.cycle+1,now,rights.seed);
+    S.barn[k] = (S.barn[k]||0)+old.qty;
+    gainXp(d.xp);
+    toast(d.emoji+' +'+old.qty+(old.qty>d.qty?' · Двойной урожай!':''));
+  }
+  save();
+  return true;
+}
+function gardenProgress() {
+  const trees = Object.values(S.garden);
+  const picked = trees.filter(t=>t.cycle>1).length;
+  return [trees.length,picked,picked,Number(S.madeFruit)][S.gardenStep];
+}
+function claimGarden(step) {
+  const goal = GARDEN_GOALS[step];
+  if (!goal || S.gardenStep!==step || gardenProgress()<goal.target) return false;
+  S.gardenStep++;
+  S.coins+=goal.coins;
+  S.counters.earned+=goal.coins;
+  gainXp(goal.xp); save();
+  return true;
+}
+function gardenGoal() {
+  const g = GARDEN_GOALS[S.gardenStep];
+  if (!g || S.level<3) return '';
+  const n = Math.min(gardenProgress(),g.target);
+  return zoneRow('Сад · '+g.name+' '+n+'/'+g.target, '+'+g.coins+' 🪙 · +'+g.xp+' опыта',
+    n===g.target ? zoneButton('garden-claim',S.gardenStep,'Забрать') : '');
+}
+function openGarden() {
+  let html = '<h3 id="garden">🌳 Фруктовый сад</h3><div class="hint">Один саженец каждого вида. После сбора дерево снова плодоносит.</div>'+gardenGoal();
+  for (const [k,d] of Object.entries(TREES)) {
+    const t = S.garden[k], locked = S.level<d.unlock, paid = k==='peach' && !rights.peach;
+    const growing = t && t.end>Date.now();
+    const label = locked?'Ур. '+d.unlock:paid?PREMIUM.peach.price+' ⭐ · закрыто':!t?(d.cost?d.cost+' 🪙':'Посадить'):growing?timer(t.end):'Собрать ×'+t.qty;
+    const meta = (d.minutes||(d.min+'–'+d.max))+' мин · ×'+d.qty+' · '+sellPrice(k)+' 🪙/шт.'+(d.double?'<br>Двойной сбор '+d.double*100+'%':'');
+    html += zoneRow(d.tree+(t?(growing?' · растёт 🌱':' · созрело!'):''),meta,
+      zoneButton('tree',k,label,locked||paid||growing||(!t && S.coins<d.cost)),spriteHTML(t&&!growing?'tree-'+k:'tree'));
+  }
+  showZone(html);
+}
+function stockEnough(inputs) {
+  return Object.entries(inputs).every(([k,n])=>(S.barn[k]||0)>=n);
+}
+function removeStock(inputs) {
+  for (const [k,n] of Object.entries(inputs)) S.barn[k]-=n;
+}
+function millCostReason(level) {
+  const d=MILL_LEVELS[level];
+  if (!d || level!==S.mill || S.level<CROPS.sunflower.unlock) return 'Закрыто';
+  if (!stockEnough(d.inputs)) return 'Нет сырья';
+  if (S.coins<d.coins) return 'Мало монет';
+  if (S.coins-d.coins<CROPS.wheat.seed && !S.plots.some(Boolean) &&
+      barnUsed()===Object.values(d.inputs).reduce((a,b)=>a+b,0)) return 'Оставь 5 🪙';
+  return '';
+}
+function buyMill(level) {
+  if (millCostReason(level)) return false;
+  const d=MILL_LEVELS[level];
+  removeStock(d.inputs);
+  S.coins-=d.coins;
+  S.mill++;
+  save();
+  return true;
+}
+function sunDelivery() {
+  const goal=SUN_GOALS[S.sunStep], items={};
+  if (!goal || S.level<CROPS.sunflower.unlock) return items;
+  for (const [k,n] of Object.entries(goal.inputs)) {
+    const count=Math.min(S.barn[k]||0,n-(S.donated[k]||0));
+    if (count>0) items[k]=count;
+  }
+  return items;
+}
+function donateSun(step) {
+  if (step!==S.sunStep) return false;
+  const items=sunDelivery();
+  if (!Object.keys(items).length) return false;
+  if (S.coins<CROPS.wheat.seed && !S.plots.some(Boolean) &&
+      barnUsed()===Object.values(items).reduce((a,b)=>a+b,0) &&
+      !Object.keys(S.jobs).length && !Object.keys(S.garden).length &&
+      !S.animals.some(a=>a.fedAt) && !eligibleFish(S.gear).length) {
+    toast('Оставь 5 монет на посев'); return false;
+  }
+  removeStock(items);
+  for (const [k,n] of Object.entries(items)) S.donated[k]=(S.donated[k]||0)+n;
+  const goal=SUN_GOALS[step];
+  if (Object.entries(goal.inputs).every(([k,n])=>S.donated[k]===n)) {
+    S.sunStep++;
+    S.donated={};
+    toast('🌻 Получено: '+goal.reward);
+  }
+  save();
+  return true;
+}
+function batchSeconds(r) {
+  return Math.round(r.seconds*(r.station===PRESS && S.mill ? MILL_LEVELS[S.mill-1].speed : 1));
+}
+function craftReason(key,slot) {
+  const r=RECIPES[key];
+  if (!r || S.level<r.unlock) return r?'Ур. '+r.unlock:'Закрыто';
+  if (!S.mill && (r.inputs.oil || r.inputs.meal)) return 'Нужна маслобойня';
+  if (r.goal>S.sunStep) return 'Задание №'+r.goal;
+  if (!slotsFor(r.station,S.mill).includes(slot) || S.jobs[slot]) return 'Недоступно';
+  if (!stockEnough(r.inputs)) return 'Нет сырья';
+  if ((r.fee||0)>S.coins) return 'Мало монет';
+  return '';
+}
+function craft(key,slot=RECIPES[key]?.station) {
+  if (craftReason(key,slot)) return false;
+  const r=RECIPES[key];
+  removeStock(r.inputs);
+  S.coins-=r.fee||0;
+  S.jobs[slot]={key,end:Date.now()+1000*batchSeconds(r)};
+  save();
+  return true;
+}
+function takeBatch(key,slot=RECIPES[key]?.station) {
+  const r=RECIPES[key], j=S.jobs[slot];
+  if (!r || j?.key!==key || j.end>Date.now()) return false;
+  const output=batchItems(key);
+  if (key==='sowing' && S.barn.sowing>=barnCap()-1) { toast('Сначала используй свои семена'); return false; }
+  const size=Object.values(output).reduce((a,b)=>a+b,0);
+  if (barnUsed()+size>barnCap()) { toast('Нужно свободных мест: '+size); return false; }
+  delete S.jobs[slot];
+  for (const [k,n] of Object.entries(output)) S.barn[k]=(S.barn[k]||0)+n;
+  S.counters.batches=(S.counters.batches||0)+1;
+  if (r.station==='Садовая кухня') S.madeFruit=true;
+  gainXp(r.xp);
+  save();
+  return true;
+}
+function zoneButton(action, key, title, disabled=false) {
+  return '<button class="btn small green" data-action="'+action+'" data-key="'+key+'"'+(disabled?' disabled':'')+'>'+title+'</button>';
+}
+function zoneRow(name, meta, button, icon='') {
+  return '<div class="shop-item">'+icon+'<div class="si-info"><div class="si-name">'+name+'</div><div class="si-meta">'+meta+'</div></div>'+button+'</div>';
+}
+function timer(end) {
+  return '<span data-end="'+end+'">'+fmtTime(Math.ceil((end-Date.now())/1000))+'</span>';
+}
+function stockList(items) {
+  return Object.entries(items).map(([k,n])=>ITEMS[k].name+' ×'+n).join(' + ');
+}
+function stockValue(items) {
+  return Object.entries(items).reduce((s,[k,n])=>s+n*sellPrice(k),0);
+}
+function sunGoalCard(inMill=false) {
+  if (S.level<CROPS.sunflower.unlock) return '';
+  const goal=SUN_GOALS[S.sunStep];
+  if (!goal) return '<div class="sun-banner">🌻 Солнечная ферма · выполнено 7/7</div>';
+  const items=sunDelivery();
+  const status=Object.entries(goal.inputs).map(([k,n])=>
+    ITEMS[k].name+' · сдано '+(S.donated[k]||0)+'/'+n+' · есть '+(S.barn[k]||0)).join('<br>');
+  const give=Object.keys(items).length;
+  return zoneRow('🌻 '+(S.sunStep+1)+'/'+SUN_GOALS.length+' · '+goal.name,
+    status+'<br>Награда · '+goal.reward+(inMill && give?'<br>Спишется из Амбара: '+stockList(items):''),
+    inMill?zoneButton('sun-give',S.sunStep,'Передать',!give):zoneButton('press','','Перейти'));
+}
+function openPress() {
+  let html='<h3 id="press">🌻 Маслобойня</h3>';
+  if (S.level<CROPS.sunflower.unlock) return toast('Нужен уровень '+CROPS.sunflower.unlock);
+  html+='<div class="hint">Семечки идут на посадочный материал, масло и закуски. Жмых остаётся для кормов.</div>';
+  const step=MILL_LEVELS[S.mill];
+  if (step) {
+    const reason=millCostReason(S.mill);
+    const needs=Object.entries(step.inputs).map(([k,n])=>ITEMS[k].name+' '+(S.barn[k]||0)+'/'+n).join(' · ');
+    html+=zoneRow(step.name,needs+'<br>Цена '+step.coins+' 🪙 · есть '+S.coins,
+      zoneButton('mill-buy',S.mill,reason||'Купить',!!reason));
+  }
+  html+=sunGoalCard(true);
+  if (!S.mill) html+='<div class="hint">После постройки из 1 подсолнуха получится 4 порции семечек. Для постройки и первого задания вместе нужно 15 подсолнухов.</div>';
+  for (const [i,slot] of slotsFor(PRESS,S.mill).entries()) {
+    html+='<div class="section-title">Место '+(i+1)+(S.mill>=2?' · время −20%':'')+'</div>';
+    html+=stationRows(PRESS,slot);
+  }
+  html+='<div class="section-title">Награды за поставки</div>';
+  for (const [i,g] of SUN_GOALS.entries()) {
+    html+='<div class="hint">'+(i<S.sunStep?'✅ ': (i+1)+'. ')+stockList(g.inputs)+' → '+g.reward+'</div>';
+  }
+  html+=zoneButton('workshop','','К цехам');
+  showZone(html);
+}
+function stationRows(station,slot) {
+  const job=S.jobs[slot];
+  let html='';
+  for (const [key,r] of Object.entries(RECIPES)) {
+    if (r.station!==station || (job && job.key!==key)) continue;
+    if (!job && !S.mill && (r.inputs.oil || r.inputs.meal)) continue;
+    const output=batchItems(key);
+    const title=stockList(output);
+    const id=slot===station?key:key+'|2';
+    if (job) {
+      const waiting=job.end>Date.now();
+      html+=zoneRow(title,waiting?'Готовится':'Готово · +'+r.xp+' опыта',
+        zoneButton('batch',id,waiting?timer(job.end):'Забрать',waiting));
+      continue;
+    }
+    const reason=craftReason(key,slot);
+    const info=Object.entries(r.inputs).map(([k,n])=>ITEMS[k].name+' ×'+n+' (есть '+(S.barn[k]||0)+', '+sourceOf(k)+')').join('<br>');
+    const result=key==='sowing'?'Доплата '+r.fee+' 🪙 · одна посадка вместо покупки за '+CROPS.sunflower.seed+' 🪙. Продать нельзя.':
+      'Сырьё '+stockValue(r.inputs)+' → партия '+stockValue(output)+' 🪙';
+    html+=zoneRow(title+' · '+fmtTime(batchSeconds(r)),info+'<br>'+result+' · +'+r.xp+' опыта',
+      zoneButton('craft',id,reason||'Начать',!!reason));
+  }
+  return html;
+}
+function openWorkshop(first=$('workshop')?.dataset.first || '') {
+  let html='<h3 id="workshop">⚙️ Цеха</h3><div class="hint">Сырьё спишется при запуске. Готовое забери здесь.</div>';
+  if (S.level>=CROPS.sunflower.unlock) {
+    const slots=slotsFor(PRESS,S.mill);
+    const ready=slots.filter(slot=>S.jobs[slot]?.end<=Date.now()).length;
+    html+=zoneRow('🌻 Маслобойня',S.mill?'Мест: '+slots.length+' · готово: '+ready:'Построй за монеты и подсолнухи',zoneButton('press','','Открыть'));
+  }
+  const stations=[...new Set(Object.values(RECIPES).map(r=>r.station))].filter(k=>k!==PRESS);
+  if (first) stations.sort((a,b)=>Number(b===first)-Number(a===first));
+  for (const station of stations) {
+    const recipes=Object.values(RECIPES).filter(r=>r.station===station && (S.mill || !(r.inputs.meal || r.inputs.oil)));
+    const level=Math.min(...recipes.map(r=>r.unlock));
+    html+='<div class="section-title">'+station+(level>S.level?' · 🔒 ур. '+level:'')+'</div>';
+    html+=level>S.level?'<div class="hint">'+recipes.map(r=>r.name).join(' · ')+'</div>':stationRows(station,station);
+  }
+  showZone(html);
+  $('workshop').dataset.first=first;
+}
+function sourceOf(k) {
+  if (FISH[k]) return 'пруд';
+  if (k==='meal') return 'отжим масла';
+  if (CROPS[k]) return 'грядки, ур. '+CROPS[k].unlock;
+  if (TREES[k]) return 'сад, ур. '+TREES[k].unlock;
+  if (RECIPES[k]) return RECIPES[k].station;
+  return Object.values(ANIMALS).find(a=>a.item===k).name;
+}
+function showZone(html) {
+  const old = document.querySelector('.modal');
+  const scroll = old?.scrollTop || 0;
+  openModal(html);
+  const modal = document.querySelector('.modal');
+  if (old) modal.style.animation='none';
+  modal.scrollTop = scroll;
+  paintSprites($('modal-root'));
+}
+function updateZones(now) {
+  for (const [action,items] of [['garden',S.garden],['workshop',S.jobs]]) {
+    const ready=Object.values(items).some(t=>t.end<=now);
+    document.querySelector('.zones [data-action="'+action+'"]').classList.toggle('ready',ready);
+  }
+  for (const el of document.querySelectorAll('[data-end]')) {
+    if (+el.dataset.end <= now) {
+      if ($('press')) openPress();
+      if ($('workshop')) openWorkshop();
+      if ($('garden')) openGarden();
+      if ($('lake')) openLake();
+      break;
+    }
+    el.textContent = fmtTime(Math.ceil((el.dataset.end-now)/1000));
+  }
+}
 function openBarn() {
   const used = barnUsed(), cap = barnCap();
   let html = '<h3>📦 Амбар</h3>' +
     '<div class="hint">Заполнено: ' + used + '/' + cap + '</div>' +
     '<div class="bar barn-bar"><i style="width:' + Math.min(100, Math.round(100 * used / cap)) + '%"></i></div>';
   let any = false, total = 0;
-  for (const key of Object.keys(ITEMS)) {
+  let group;
+  const category = k => ITEMS[k].group || 'Сырьё';
+  for (const key of Object.keys(ITEMS).sort((a,b)=>category(a).localeCompare(category(b)))) {
     const n = S.barn[key] || 0;
     if (!n) continue;
     any = true;
+    if (group !== category(key)) {
+      group = category(key);
+      html+='<div class="section-title">'+group+'</div>';
+    }
     const it = ITEMS[key];
+    if (!it.sell) {
+      html+=zoneRow(it.name+' ×'+n,'Посади на пустой грядке. Продать нельзя.','',spriteHTML(it.sprite));
+      continue;
+    }
     const price = sellPrice(key);
     total += price * n;
     html += '<div class="shop-item">' + spriteHTML(it.sprite) +
@@ -1054,7 +1878,7 @@ function openBarn() {
       '<button class="btn small" data-action="sell-item" data-key="' + key + '">Все: ' + (price * n) + ' 🪙</button></div>';
   }
   if (!any) html += '<div class="hint">Пока пусто. Собери урожай с грядок и продукты от животных!</div>';
-  else html += '<button class="btn green wide" data-action="sell-all">💰 Продать всё: +' + total + ' 🪙</button>';
+  else if (total) html += '<button class="btn green wide" data-action="sell-all">💰 Продать всё, включая корм' + (S.barn.sowing?' (кроме посевных семян)':'') + ': +' + total + ' 🪙</button>';
   html += '<button class="btn plain wide" data-action="open-shop">⬆️ Улучшить амбар и рынок</button>';
   openModal(html);
   paintSprites($('modal-root'));
@@ -1412,13 +2236,15 @@ function startPanorama() {
 }
 
 function tick() {
+  if (!canPlay()) return;
   const now = Date.now();
   regenWater();
+  updateZones(now);
+  renderHelper(now);
   rollChallenge();
-  for (let i = 0; i < TOTAL_PLOTS; i++) {
+  for (let i = 0; i < S.plots.length; i++) {
+    if (!ownsPlot(i)) continue;
     const plot = S.plots[i];
-    const unlocked = i < plotsUnlocked(S.level);
-    if (!unlocked) { if (plotSig[i] !== 'locked') renderPlot(i); continue; }
     if (!plot) { if (plotSig[i] !== 'empty') renderPlot(i); continue; }
     const p = cropProgress(plot, now);
     const sig = plot.crop + ':' + p.stage + ':' + (plot.wateredAt ? 'w' : 'd') + ':' + (p.ready ? 'r' : 'g');
@@ -1437,30 +2263,75 @@ function tick() {
   if (animalsChanged) renderAnimals();
   const wEl = $('hud-water');
   if (wEl) {
-    wEl.textContent = '💧 ' + S.water.n + '/' + WATER_MAX;
-    wEl.title = S.water.n < WATER_MAX ? '+1 через ' + fmtTime(Math.ceil(waterLeftMs() / 1000)) : 'Полный запас';
+    wEl.textContent = '💧 ' + waterLabel();
+    wEl.title = !rights.bundle && S.water.n < waterMax() ? '+1 через ' + fmtTime(Math.ceil(waterLeftMs() / 1000)) : 'Полный запас';
   }
   const db = $('daily-btn');
   if (db) db.classList.toggle('ready', dailyReady());
-  if (dirty && Date.now() - lastSyncAt > 15000) syncToServer();
 }
 function renderAll() {
+  if (!S.starterClaimed && $('tab-animals').classList.contains('active')) {
+    document.querySelector('[data-tab="farm"]').click();
+  }
   updateHud(); renderFarm(); renderAnimals(); renderQuests();
 }
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-action]');
-  if (!el) return;
+  if (!el || !canStartAction()) return;
+  regenWater();
   const a = el.dataset.action;
-  if (a === 'tab') {
+  if (a === 'track') {
+    const key = el.dataset.key;
+    if (!goalInfo(key)) return;
+    S.trackedGoal = S.trackedGoal === key ? null : key;
+    closeModal(); save(); renderPinned(); renderQuests();
+    toast(S.trackedGoal ? 'Цель на экране фермы' : 'Цель снята');
+  }
+  else if (a === 'goal') showGoal(el.dataset.key);
+  else if (a === 'tab') {
+    if (el.dataset.tab === 'animals' && !S.starterClaimed) return showGoal('starter');
     SFX.click();
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b === el));
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + el.dataset.tab));
+    if (el.dataset.tab === 'animals') renderAnimals();
     if (el.dataset.tab === 'friends') renderFriends();
     if (el.dataset.tab === 'quests') renderQuests();
   }
+  else if (a === 'water') openWater();
+  else if (a === 'toggle-helper') { toggleHelper(); openWater(); }
+  else if (a === 'lake') openLake();
+  else if (a === 'gear') { buyGear(el.dataset.key); updateHud(); openLake(); }
+  else if (a === 'cast') { castLine(); openLake(); }
+  else if (a === 'strike') openLake(strike());
+  else if (a === 'garden') openGarden();
+  else if (a === 'tree') { treeAction(el.dataset.key); openGarden(); renderQuests(); updateHud(); }
+  else if (a === 'garden-claim') {
+    claimGarden(+el.dataset.key);
+    if ($('garden')) openGarden();
+    renderQuests(); updateHud();
+  }
+  else if (a === 'workshop' || a === 'press') {
+    if (a==='press') openPress(); else openWorkshop();
+    const modal=document.querySelector('.modal');
+    if (modal) modal.scrollTop=0;
+  }
+  else if (a === 'mill-buy' || a === 'sun-give') {
+    if (a==='mill-buy') buyMill(+el.dataset.key);
+    else donateSun(+el.dataset.key);
+    renderAll(); openPress();
+  }
+  else if (a === 'craft' || a === 'batch') {
+    const [key,second]=el.dataset.key.split('|');
+    const slot=second ? PRESS+' 2' : RECIPES[key].station;
+    if (a==='craft') craft(key,slot); else takeBatch(key,slot);
+    if (slot.startsWith(PRESS)) openPress(); else openWorkshop();
+    renderAnimals(); renderQuests();
+  }
   else if (a === 'plot') tapPlot(+el.dataset.idx);
   else if (a === 'seed') plantSeed(+el.dataset.idx, el.dataset.crop);
+  else if (a === 'own-seed') plantSeed(+el.dataset.key,'sunflower',true);
+  else if (a === 'feed-mix') feedAnimal(+el.dataset.key,true);
   else if (a === 'feed') feedAnimal(+el.dataset.idx);
   else if (a === 'collect') collectAnimal(+el.dataset.idx);
   else if (a === 'buy-animal') buyAnimal(el.dataset.type);
@@ -1476,9 +2347,11 @@ document.addEventListener('click', e => {
   else if (a === 'claim-daily') claimDaily();
   else if (a === 'open-achievements') openAchievements();
   else if (a === 'claim-achievement') claimAchievement(el.dataset.id);
-  else if (a === 'open-gifts') openGifts();
-  else if (a === 'send-gift') sendGift(el.dataset.id);
   else if (a === 'open-shop') openShop();
+  else if (a === 'buy-star-plot') buyStarPlot();
+  else if (a === 'check-stars') checkStarPlots().then(ok => {
+    if (!ok) toast('Новых подтверждённых покупок пока нет');
+  }).catch(() => toast('Не удалось проверить покупку'));
   else if (a === 'open-barn') { SFX.click(); openBarn(); }
   else if (a === 'close-modal') { SFX.click(); closeModal(); }
   else if (a === 'visit') visitFarm(el.dataset.id);
@@ -1503,9 +2376,13 @@ document.addEventListener('click', e => {
   }
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (dirty) syncToServer(); Music.stop(); }
+  if (!currentSession()) return;
+  if (dirty) syncToServer();
+  if (document.hidden) Music.stop();
   else Music.start();
 });
+window.addEventListener('pagehide', syncToServer);
+window.addEventListener('online', syncToServer);
 document.addEventListener('pointerdown', function firstGesture() {
   document.removeEventListener('pointerdown', firstGesture);
   Music.start();
@@ -1522,13 +2399,13 @@ function init() {
   }
   FarmSprites.drawSprite($('coin-icon').getContext('2d'), 'coin', 0, 0, 1);
   startPanorama();
-  renderAll();
+  paintSprites($('helper'));
   setInterval(tick, 400);
-  loadFromServer();
-  if (!inTelegram) {
-    setTimeout(() => toast('👋 Демо-режим: играй здесь или открой в Telegram!', 2600), 600);
-  } else {
-    setTimeout(() => toast('🌻 С возвращением на ферму, ' + S.name + '!'), 600);
-  }
+  if (standalone) return renderAll();
+  loadFromServer().then(() => {
+    if (checkingServer || !currentSession()) return;
+    if (!inTelegram) toast('👋 Демо-режим: играй здесь или открой в Telegram!', 2600);
+    else toast('🌻 С возвращением на ферму, ' + S.name + '!');
+  });
 }
 init();

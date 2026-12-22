@@ -12,7 +12,9 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'players.json');
 const PASTURE_MAX = 8;
-const PET_FOLLOW_CHANCE = 0.05;
+const FIELD_SIZE = 24;
+const PLOT_REWARDS = ['plot_harvest', 'plot_feed'];
+const SAVED_ANIMAL_LIMIT = 11; // 6 мест и до 5 улучшений амбара на клиенте
 const PET_COOLDOWN_MS = 5 * 60 * 1000;
 
 if (!BOT_TOKEN) console.log('⚠️  BOT_TOKEN не задан — демо-режим (initData не проверяется).');
@@ -21,25 +23,51 @@ let players = {};
 try {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   if (fs.existsSync(DATA_FILE)) players = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-} catch (e) { console.error('Не удалось прочитать сохранение:', e.message); }
+} catch (e) { throw new Error('Не удалось прочитать сохранение: '+e.message); }
 
-let saveTimer = null;
+const webhookSecret = process.env.STARS_WEBHOOK_SECRET || '';
+const starsEnabled = !!BOT_TOKEN && /^[A-Za-z0-9_-]{32,256}$/.test(webhookSecret);
+async function callBot(method, body) {
+  const https = require('node:https');
+  return new Promise((resolve, reject) => {
+    const request = https.request({
+      hostname: 'api.telegram.org', path: '/bot' + BOT_TOKEN + '/' + method,
+      method: 'POST', headers: { 'Content-Type': 'application/json' }
+    }, response => {
+      let raw = '';
+      response.on('data', chunk => raw += chunk);
+      response.on('error', reject);
+      response.on('end', () => {
+        try {
+          const result = JSON.parse(raw);
+          if (result.ok || (method === 'refundStarPayment' && result.description?.includes('CHARGE_ALREADY_REFUNDED'))) resolve(result.result);
+          else reject(new Error('Telegram rejected ' + method));
+        } catch { reject(new Error('Invalid Telegram response')); }
+      });
+    });
+    request.setTimeout(7000, () => request.destroy(new Error('Telegram timeout')));
+    request.on('error', reject);
+    request.end(JSON.stringify(body));
+  });
+}
+const entitlements = require('./entitlements').ledger(DATA_DIR);
+const stars = require('./stars').createStars(DATA_DIR, starsEnabled ? callBot : null);
+
 function persist() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    fs.writeFile(DATA_FILE, JSON.stringify(players), err => { if (err) console.error(err.message); });
-  }, 1500);
+  fs.writeFileSync(DATA_FILE+'.tmp',JSON.stringify(players));
+  fs.renameSync(DATA_FILE+'.tmp',DATA_FILE);
 }
 
 const CROP_KEYS = ['wheat', 'carrot', 'tomato', 'corn', 'pumpkin', 'eggplant', 'strawberry', 'sunflower'];
 const CROP_UNLOCK = { wheat: 1, carrot: 2, tomato: 3, corn: 4, pumpkin: 5, eggplant: 6, strawberry: 7, sunflower: 8 };
-const CROP_GROW = { wheat: 20, carrot: 45, tomato: 90, corn: 130, pumpkin: 180, eggplant: 240, strawberry: 300, sunflower: 420 };
+const economy = require('./public/economy');
+const CROP_GROW = Object.fromEntries(Object.entries(economy.CROPS).map(([k,c])=>[k,c.grow]));
 const ANIMAL_KEYS = ['chicken', 'rabbit', 'cow', 'pig', 'sheep', 'goat'];
 const ANIMAL_UNLOCK = { chicken: 2, rabbit: 3, cow: 4, pig: 5, sheep: 6, goat: 7 };
 const ANIMAL_PRODUCE = { chicken: 60, rabbit: 90, cow: 120, pig: 150, sheep: 180, goat: 200 };
-const ITEM_SELL = { wheat: 12, carrot: 30, tomato: 65, corn: 105, pumpkin: 160, eggplant: 230, strawberry: 330, sunflower: 560, egg: 20, down: 35, milk: 60, truffle: 85, wool: 100, goatmilk: 130 };
-const COUNTER_KEYS = ['harvest', 'water', 'egg', 'down', 'milk', 'truffle', 'wool', 'goatmilk', 'earned', 'animalsBought'];
-const UPGRADE_MAX = { fert: 5, can: 4, market: 5, barn: 5 };
+const ITEM_SELL = Object.fromEntries(Object.entries(economy.ITEMS).map(([k,c])=>[k,c.sell]));
+const COUNTER_KEYS = ['batches', 'harvest', 'water', 'egg', 'down', 'milk', 'truffle', 'wool', 'goatmilk', 'earned', 'animalsBought'];
+const UPGRADE_MAX = Object.fromEntries(Object.entries(economy.UPGRADES).map(([k,u])=>[k,u.max]));
 
 function seededRand(seedStr) {
   let seed = 0;
@@ -160,32 +188,36 @@ function publicFarm(id) {
     const stage = Math.floor(Math.max(0, frac) * 3);
     return { crop: plot.crop, stage, ready: frac >= 1, growing: frac < 1, watered: !!plot.wateredAt };
   });
-  return { id, name: p.name, level: s.level || 1, plots, animals: (s.animals || []).map(a => a.type), isBot: !!p.isBot };
+  return { id, name: p.name, level: s.level || 1, ownedPlots: s.ownedPlots, plots, animals: (s.animals || []).map(a => a.type), isBot: !!p.isBot };
 }
 const totalXp = s => { let t = s.xp || 0; for (let l = 1; l < (s.level || 1); l++) t += 50 * l; return t; };
 
-function sanitizeState(incoming, name) {
+function sanitizeState(incoming, name, starPlots = 0, rights = {}) {
   const s = incoming || {};
   const clampInt = (v, min, max) => Math.max(min, Math.min(max, Math.floor(Number(v) || 0)));
-  const plots = Array.isArray(s.plots) ? s.plots.slice(0, 16) : [];
+  const bonuses = PLOT_REWARDS.filter(id => s.achievementsClaimed?.[id]).length;
+  const plotLimit = FIELD_SIZE + bonuses + starPlots;
+  const plots = Array.isArray(s.plots) ? s.plots.slice(0, plotLimit) : [];
   const clean = {
+    ...economy.restoreEconomy(s),
+    starPlots,
     v: 1,
     name: String(name || s.name || 'Фермер').slice(0, 64),
     coins: clampInt(s.coins, 0, 1e9),
     xp: clampInt(s.xp, 0, 1e9),
-    level: clampInt(s.level, 1, 99),
+    level: clampInt(s.level, 1, Number.MAX_SAFE_INTEGER),
     plots: plots.map(p => {
       if (!p || !CROP_GROW[p.crop]) return null;
       const plantedAt = clampInt(p.plantedAt, 0, Date.now() + 60000);
       const wateredAt = p.wateredAt ? clampInt(p.wateredAt, plantedAt, Date.now() + 60000) : null;
       return { crop: p.crop, plantedAt, wateredAt };
     }),
-    animals: (Array.isArray(s.animals) ? s.animals : []).slice(0, PASTURE_MAX)
+    animals: (Array.isArray(s.animals) ? s.animals : []).slice(0, SAVED_ANIMAL_LIMIT)
       .filter(a => a && ANIMAL_UNLOCK[a.type])
       .map(a => ({ type: a.type, fedAt: a.fedAt ? clampInt(a.fedAt, 0, Date.now() + 60000) : null, lastPetAt: clampInt(a.lastPetAt, 0, Date.now() + 60000) })),
     barn: {}, counters: {}, questTiers: {},
     upgrades: {},
-    water: { n: clampInt((s.water || {}).n, 0, 20), t: clampInt((s.water || {}).t, 0, Date.now() + 60000) || Date.now() },
+    water: { n: clampInt(s.water?.n ?? 20, 0, rights.tank||rights.bundle?50:economy.WATER.caps[clampInt(s.upgrades?.tank,0,3)]), t: clampInt((s.water || {}).t, 0, Date.now() + 60000) || Date.now() },
     muted: !!s.muted, music: s.music !== false,
     lastDaily: clampInt(s.lastDaily || 0, 0, Date.now()),
     achievementsClaimed: s.achievementsClaimed || {},
@@ -194,11 +226,25 @@ function sanitizeState(incoming, name) {
     challengeCount: clampInt(s.challengeCount || 0, 0, 1e6),
     updatedAt: Date.now()
   };
-  while (clean.plots.length < 16) clean.plots.push(null);
+  while (clean.plots.length < plotLimit) clean.plots.push(null);
+  clean.counters.feed = clampInt(s.counters?.feed, 0, 1e9);
   for (const k of Object.keys(ITEM_SELL)) clean.barn[k] = clampInt((s.barn || {})[k], 0, 1e6);
   for (const k of COUNTER_KEYS) clean.counters[k] = clampInt((s.counters || {})[k], 0, 1e9);
   for (const k of COUNTER_KEYS.concat(['level'])) clean.questTiers[k] = clampInt((s.questTiers || {})[k], 0, 999);
   for (const k of Object.keys(UPGRADE_MAX)) clean.upgrades[k] = clampInt((s.upgrades || {})[k], 0, UPGRADE_MAX[k]);
+  // Без ownedPlots это старое сохранение. Клиент восстановит права по уровню.
+  if (Number.isInteger(s.ownedPlots)) {
+    clean.ownedPlots = clampInt(s.ownedPlots, 2, FIELD_SIZE);
+    clean.wheatCollected = clampInt(s.wheatCollected, 0, 1e9);
+    clean.starterClaimed = s.starterClaimed === true;
+    const goal = s.trackedGoal;
+    if (COUNTER_KEYS.includes(goal) || goal === 'starter' || goal === 'level' ||
+        Object.keys(CROP_GROW).some(key => goal === 'crop:' + key)) clean.trackedGoal = goal;
+  }
+  const peach=clean.garden.peach;
+  if (!rights.peach) delete clean.garden.peach;
+  else if (peach) clean.garden.peach=economy.fruitCycle('peach',peach.cycle,peach.start,rights.seed);
+  if (!rights.helper && !rights.bundle) clean.helper={on:false,next:0};
   return clean;
 }
 
@@ -220,20 +266,73 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
   try {
+    if (p === '/api/stars/webhook' && req.method === 'POST') {
+      if (!starsEnabled || req.headers['x-telegram-bot-api-secret-token'] !== webhookSecret)
+        return sendJson(res, 403, { error: 'Forbidden' });
+      await stars.update(await readBody(req));
+      return sendJson(res, 200, { ok: true });
+    }
+    if (p === '/api/stars' || p === '/api/stars/invoice') {
+      const ident = validateInitData(req.headers['x-telegram-init-data']);
+      if (!ident) return sendJson(res, 401, { error: 'Telegram required' });
+      if (p === '/api/stars' && req.method === 'GET') return sendJson(res, 200, stars.offer(ident.id));
+      if (p === '/api/stars/invoice' && req.method === 'POST') {
+        const body = await readBody(req);
+        const link = await stars.invoice(ident.id, body.count);
+        return sendJson(res, link ? 200 : 409, { link });
+      }
+    }
     if (p === '/api/state' && req.method === 'GET') {
       const ident = identify(req, url);
       if (!ident) return sendJson(res, 401, { error: 'bad initData' });
       const me = players[ident.id];
-      return sendJson(res, 200, { state: me ? me.state : null, id: ident.id, demo: !!ident.demo });
+      return sendJson(res, 200, { revision:me?.revision||0, lastSaveId:me?.lastSaveId,
+        rights:entitlements.rights(ident.id), state: me ? me.state : null, id: ident.id, demo: !!ident.demo, stars: stars.offer(ident.id) });
     }
     if (p === '/api/sync' && req.method === 'POST') {
       const ident = identify(req, url);
       if (!ident) return sendJson(res, 401, { error: 'bad initData' });
       const body = await readBody(req);
-      const state = sanitizeState(body.state, ident.demo ? (body.state && body.state.name) : ident.name);
-      players[ident.id] = { name: state.name, state, updatedAt: Date.now(), isBot: false };
-      persist();
-      return sendJson(res, 200, { ok: true, serverTime: Date.now() });
+      // Адресата определяет сервер. Клиент может только запретить запись не тому владельцу.
+      const owner = (ident.demo ? 'demo:' : 'telegram:') + ident.id;
+      if (body.owner !== undefined && body.owner !== owner) return sendJson(res, 403, { error: 'Wrong save owner' });
+      const previous=players[ident.id];
+      const revision=previous?.revision||0;
+      // Старые клиенты передают только revision. Для новых повтор уже принятого
+      // снимка возвращает прежнее подтверждение, даже после перезапуска сервера.
+      const { saveId } = body;
+      if (saveId !== undefined && (typeof saveId !== 'string' || !/^[a-f0-9]{32}$/.test(saveId))) {
+        return sendJson(res, 400, { error: 'Invalid save id' });
+      }
+      const digest = saveId && crypto.createHash('sha256').update(JSON.stringify(body.state ?? null)).digest('hex');
+      if (saveId && saveId === previous?.lastSaveId) {
+        if (body.revision !== revision - 1 || digest !== previous.saveDigest) {
+          return sendJson(res,409,{error:'Different save',revision});
+        }
+        return sendJson(res, 200, { ok:true, owner, revision, saveId, serverTime:Date.now() });
+      }
+      if (!body.state || body.revision!==revision) return sendJson(res,409,{error:'Stale save',revision});
+      const paid = stars.count(ident.id);
+      if ((body.state?.starPlots ?? 0) !== paid) return sendJson(res, 409, { error: 'Refresh purchases' });
+      const state = sanitizeState(body.state, ident.demo ? (body.state && body.state.name) : ident.name, paid, entitlements.rights(ident.id));
+      // В открытой вкладке хозяина ещё нет отметок, оставленных гостем.
+      // При изменении состава не переносим их между животными по догадке.
+      const herd = previous?.state.animals;
+      if (herd?.length === state.animals.length &&
+          (previous.state.counters?.animalsBought || 0) === state.counters.animalsBought &&
+          herd.every((a, i) => a.type === state.animals[i].type)) {
+        state.animals.forEach((a, i) => {
+          const last = herd[i].lastPetAt;
+          if (last > a.lastPetAt && Date.now() - last < PET_COOLDOWN_MS) a.lastPetAt = last;
+        });
+      }
+      players[ident.id] = { revision:revision+1, lastSaveId:saveId, saveDigest:digest,
+        name: state.name, state, updatedAt: Date.now(), isBot: false };
+      try { persist(); } catch (error) {
+        if (previous) players[ident.id]=previous; else delete players[ident.id];
+        throw error;
+      }
+      return sendJson(res, 200, { ok: true, owner, revision:revision+1, saveId, serverTime: Date.now() });
     }
     if (p === '/api/leaderboard' && req.method === 'GET') {
       tendBots();
@@ -287,18 +386,6 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { result: 'cooldown' });
       }
       animal.lastPetAt = now;
-      const me = players[ident.id];
-      if (Math.random() < PET_FOLLOW_CHANCE && me && body.targetId !== ident.id) {
-        if ((me.state.animals || []).length >= PASTURE_MAX) {
-          persist();
-          return sendJson(res, 200, { result: 'full' });
-        }
-        target.state.animals.splice(body.animalIndex, 1);
-        me.state.animals.push({ type: animal.type, fedAt: null, lastPetAt: 0 });
-        target.updatedAt = now; me.updatedAt = now;
-        persist();
-        return sendJson(res, 200, { result: 'followed', type: animal.type });
-      }
       persist();
       return sendJson(res, 200, { result: 'happy', type: animal.type });
     }

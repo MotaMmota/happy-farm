@@ -23,27 +23,29 @@
         <div class="xp-bar"><div class="xp-fill" id="hud-xp"></div></div>
       </div>
       <div class="coins-chip"><canvas id="coin-icon" width="16" height="16"></canvas><span id="hud-coins">0</span></div>
-      <div class="water-chip" id="hud-water">💧 20/20</div>
+      <div class="water-chip" data-action="water" id="hud-water">💧 20/20</div>
     </div>
     <div class="daily-row">
       <button class="btn small green" data-action="open-daily" id="daily-btn">🎁 Бонус дня</button>
-      <button class="btn small plain" data-action="open-achievements">🏅 Достижения</button>
-      <button class="btn small plain" data-action="open-gifts">🎁 Подарки</button>
+      <button class="btn small plain" data-action="open-achievements">🏅 Достижения<span id="achievement-badge" aria-label="Есть награда" hidden>!</span></button>
     </div>
   </header>
   <canvas id="panorama" width="192" height="48"></canvas>
   <main>
     <section class="tab active" id="tab-farm">
+      <div class="zones"><button class="btn small plain" data-action="garden">🌳 Сад</button><button class="btn small plain" data-action="workshop">⚙️ Цеха</button><button class="btn small plain" data-action="lake">🎣 Пруд</button><button class="btn small plain" data-action="water">💧 Вода</button></div>
       <div class="section-title">🌱 Грядки</div>
-      <div class="hint">Пустая грядка — посадить · растёт — полить (×2 скорость) · созрело — собрать!</div>
-      <div class="plot-grid" id="plot-grid"></div>
+      <div class="hint">Пустая грядка — посадить · растёт — полить (×<span id="hint-mult">2</span> скорость) · созрело — собрать!</div>
+      <div id="pinned-goal"></div>
+      <div class="field"><span id="cottage" hidden>🏡</span><div id="helper" hidden><canvas data-sprite="helper" width="16" height="16"></canvas></div><div class="plot-grid" id="plot-grid"></div></div>
+      <div id="sun-trophies" class="sun-banner"></div>
       <div class="row-btns">
         <button class="btn" data-action="open-shop">🛒 Магазин</button>
         <button class="btn green" data-action="open-barn">📦 Амбар</button>
       </div>
     </section>
     <section class="tab" id="tab-animals">
-      <div class="section-title">🐔 Пастбище</div>
+      <div class="section-title">🐔 Животноводство</div>
       <div class="hint">Корми животных и собирай продукты. Места: <span id="pasture-count">0/6</span></div>
       <div id="animal-list"></div>
       <button class="btn wide" data-action="open-shop">🛒 Купить животных</button>
@@ -69,10 +71,13 @@
   </nav>
 </div>
 <div id="modal-root"></div>
+<div id="save-status" role="status" hidden></div>
 <div id="toast-root"></div>
 <div id="levelup-root"></div>
 <script src="https://telegram.org/js/telegram-web-app.js" onerror="window.__noTgSdk=true"></script>
 <script src="sprites.js"></script>
+<script src="premium.js"></script>
+<script src="economy.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
