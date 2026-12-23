@@ -1311,31 +1311,39 @@ function claimChallenge() {
   save(); updateHud(); renderQuests();
 }
 
-let friendsCache = null, friendsOffline = false;
+let friendsCache = null;
 async function renderFriends(force) {
   const list = $('friend-list');
   if (!friendsCache || force) {
+    $('friends-hint').textContent = '';
     list.innerHTML = '<div class="hint">Загрузка… (если сервер спит — до минуты)</div>';
     try {
       const data = await wakeFetch('/api/leaderboard', { headers: apiHeaders() });
-      friendsCache = data.leaderboard; friendsOffline = false;
+      if (data.demo !== !inTelegram || !data.leaderboard.every(f => Number.isSafeInteger(f.rank) && f.rank > 0)) {
+        throw new Error('Места не подтверждены');
+      }
+      friendsCache = data;
     } catch (e) {
-      friendsOffline = true;
       let myTotalXp = S.xp;
       for (let l = 1; l < S.level; l++) myTotalXp += 50 * l;
-      const me = { id: 'me', name: S.name + ' (вы)', level: S.level, xp: myTotalXp, coins: S.coins, me: true };
-      friendsCache = DEMO_FARMERS.concat([me]).sort((a, b) => b.xp - a.xp).map(f => Object.assign({}, f, { me: f.id === 'me' }));
+      const me = { name: S.name, level: S.level, xp: myTotalXp, coins: S.coins, me: true };
+      friendsCache = { offline: true, leaderboard: [me, ...DEMO_FARMERS] };
     }
   }
-  $('friends-note').textContent = friendsOffline ? 'Не удалось связаться с сервером. Нажми «Обновить» ещё раз!' : '';
+  const { leaderboard, demo, offline } = friendsCache;
+  $('friends-title').textContent = offline ? 'Фермы для примера' : demo ? '🏆 Топ фермеров · демо' : '🏆 Топ фермеров';
+  $('friends-hint').textContent = offline
+    ? 'Место в рейтинге недоступно.' + (standalone ? '' : ' Попробуй нажать «Обновить».')
+    : 'Заходи в гости и поливай грядки друзей: +5 🪙 за помощь!';
   const medals = ['🥇', '🥈', '🥉'];
   let html = '';
-  friendsCache.forEach((f, i) => {
+  leaderboard.forEach(f => {
+    const label = f.isBot ? (offline ? 'Пример · Бот' : 'Бот') : demo ? 'Демо' : '';
     html += '<div class="friend-row' + (f.me ? ' me' : '') + '">' +
-      '<div class="rank">' + (medals[i] || (i + 1)) + '</div>' +
-      '<div class="finfo"><div class="fname">' + escapeHtml(f.name) + '</div>' +
+      (offline ? '' : '<div class="rank" aria-label="Место ' + f.rank + '">' + (medals[f.rank - 1] || f.rank) + '</div>') +
+      '<div class="finfo"><div class="fname">' + (f.me ? 'Вы · ' : '') + (label ? label + ' · ' : '') + escapeHtml(f.name) + '</div>' +
       '<div class="fmeta">ур. ' + f.level + ' · ' + f.coins + ' 🪙 · ' + f.xp + ' опыта</div></div>' +
-      (f.me ? '' : '<button class="btn small blue" data-action="visit" data-id="' + f.id + '">В гости</button>') +
+      (f.me ? '' : '<button class="btn small blue" data-action="visit" data-id="' + escapeHtml(f.id) + '">В гости</button>') +
       '</div>';
   });
   list.innerHTML = html;

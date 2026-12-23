@@ -419,19 +419,22 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, saveAck(owner, players[ident.id]));
     }
     if (p === '/api/leaderboard' && req.method === 'GET') {
-      tendBots();
       const ident = identify(req, url);
-      const rows = Object.entries(players).map(([id, pl]) => ({
-        id, name: pl.name, level: pl.state.level || 1, xp: totalXp(pl.state), coins: pl.state.coins || 0,
-        isBot: !!pl.isBot, me: ident ? id === ident.id : false
-      }));
+      if (!ident) return sendJson(res, 401, { error: 'bad initData' });
+      tendBots();
+      // Демо-фермы и Telegram видят только свою группу. Боты по-прежнему в зачёте.
+      const prefix = ident.demo ? 'dev-' : 'tg-';
+      const rows = Object.entries(players)
+        .filter(([id, pl]) => pl.isBot || id.startsWith(prefix))
+        .map(([id, pl]) => ({
+          id, name: pl.name, level: pl.state.level || 1, xp: totalXp(pl.state), coins: pl.state.coins || 0,
+          isBot: !!pl.isBot, me: id === ident.id
+        }));
+      // При равном опыте стабильная сортировка сохраняет порядок записей в players.
       rows.sort((a, b) => b.xp - a.xp);
-      const top = rows.slice(0, 10);
-      if (ident && !top.some(r => r.me)) {
-        const mine = rows.find(r => r.me);
-        if (mine) top.push(mine);
-      }
-      return sendJson(res, 200, { leaderboard: top });
+      rows.forEach((row, i) => { row.rank = i + 1; });
+      const leaderboard = rows.filter(row => row.rank <= 10 || row.me);
+      return sendJson(res, 200, { leaderboard, demo: !!ident.demo });
     }
     if (p.startsWith('/api/farm/') && req.method === 'GET') {
       tendBots();
