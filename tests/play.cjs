@@ -16,14 +16,16 @@ function setup(seed) {
   function advance(seconds) { time += seconds*1000; regenWater(); }
   function reload() {
     save();
-    S = restoreState(JSON.parse(store.get(saveKey())));
+    S = restoreState(JSON.parse(localStorage.getItem(saveKey())));
     regenWater();
   }
   return {advance, reload, start};
 }
 
 function run(fn, ...args) {
+  const storage = new Map();
   return vm.runInNewContext(source+'\n'+setup+'\n('+fn+')(...args)', {
+    localStorage:{ getItem:key=>storage.get(key) ?? null, setItem:(key,value)=>storage.set(key,value) },
     args, assert, console, Date:{now:()=>1}, setTimeout(){}, clearTimeout(){},
     document:{getElementById:()=>({classList:{add(){}}})}
   });

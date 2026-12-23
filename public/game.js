@@ -133,12 +133,6 @@ function haptic(kind) {
   } catch (e) {}
 }
 
-const memStore = {};
-const store = {
-  get(k) { try { return localStorage.getItem(k); } catch (e) { return memStore[k] || null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { memStore[k] = v; } }
-};
-
 function freshState() {
   const counters = { harvest: 0, feed: 0, water: 0, egg: 0, down: 0, milk: 0, truffle: 0, wool: 0, goatmilk: 0, earned: 0, animalsBought: 0 };
   const questTiers = {};
@@ -195,14 +189,26 @@ let S = freshState();
 let scope = standalone ? 'offline' : null;
 const saveKey = () => 'happyfarm_v1:' + scope;
 const conflictKey = () => 'happyfarm_conflict:' + scope;
-function readLocal(paid) {
+function loadOffline() {
   try {
-    const raw = JSON.parse(store.get(saveKey()));
-    if (raw?.v === 1) return restoreState(raw, paid);
-  } catch (e) {}
-  return null;
+    const raw = localStorage.getItem(saveKey());
+    if (raw !== null) {
+      const saved = JSON.parse(raw);
+      if (saved?.v !== 1) throw new Error('Неизвестный формат');
+      S = restoreState(saved);
+    }
+  } catch {
+    storageFailed = true;
+    $('app').style.display = 'none';
+    saveNotice('Не удалось прочитать сохранение. Проверь доступ к памяти устройства. Не очищай данные игры.',
+      'Повторить', loadOffline);
+    return;
+  }
+  storageFailed = false;
+  saveNotice();
+  $('app').style.display = '';
+  renderAll();
 }
-if (standalone) S = readLocal() || S;
 
 let revision, syncing = null, loadNumber = 0, sessionEnded = false;
 let checkingServer = !standalone, dirty = false, syncTimer = null, flushTimer = null;
@@ -224,7 +230,7 @@ function saveNotice(text, label, action) {
   notice.appendChild(button);
 }
 function showReview() {
-  if (!store.get(reviewKey())) return saveNotice();
+  if (!localStorage.getItem(reviewKey())) return saveNotice();
   saveNotice('Версии фермы разошлись. Открыта серверная. Обе копии сохранены на этом устройстве. Спорные действия не перенесены. Не очищай данные игры.',
     'Понятно', () => { localStorage.removeItem(reviewKey()); saveNotice(); });
 }
@@ -257,7 +263,8 @@ function storageError() {
   saveNotice('Не удалось записать копию на устройстве. Не закрывай игру. Освободи место без очистки данных фермы.',
     'Повторить', () => {
       storageFailed = false;
-      if (checkingServer || !S.pendingSync) loadFromServer();
+      if (standalone) { saveNotice(); save(); }
+      else if (checkingServer || !S.pendingSync) loadFromServer();
       else { save(); if (!storageFailed) syncToServer(); }
     });
 }
@@ -270,8 +277,16 @@ function keepDraft() {
   const raw = JSON.stringify(S);
   localStorage.setItem(pendingPrefix() + S.saveId, raw);
   draft = JSON.parse(raw);
-  localStorage.setItem(saveKey(), raw);
+  // Новый снимок уже записан. Если кэш не поместится, прежний черновик
+  // этой вкладки не должен вернуться как отдельное спорное действие.
   if (old?.saveId) localStorage.removeItem(pendingPrefix() + old.saveId);
+  try { localStorage.setItem(saveKey(), raw); }
+  catch (error) {
+    if (old?.saveId && JSON.parse(localStorage.getItem(saveKey()))?.saveId === old.saveId) {
+      localStorage.removeItem(saveKey());
+    }
+    throw error;
+  }
   dirty = true;
 }
 function cacheConfirmed() {
@@ -328,7 +343,11 @@ function confirmedScope(data) {
 function save() {
   if (!scope || !canPlay()) return;
   S.updatedAt = Date.now();
-  if (standalone) return store.set(saveKey(), JSON.stringify(S));
+  if (standalone) {
+    try { localStorage.setItem(saveKey(), JSON.stringify(S)); }
+    catch { storageError(); }
+    return;
+  }
   if (!dirty) flushTimer = setTimeout(syncToServer, 15000);
   try { keepDraft(); } catch { return storageError(); }
   clearTimeout(syncTimer);
@@ -440,17 +459,27 @@ async function loadFromServer(conflict = false) {
     return;
   }
 
-  starOffer = data.stars || starOffer;
-  rights = data.rights || {};
-  revision = data.revision;
-  retryNeeded = dirty = false;
   try {
     const cached = JSON.parse(localStorage.getItem(saveKey()));
     const copies = draft ? [draft] : pendingCopies(cached);
+    // Задержавшийся ответ или старая резервная копия не должны откатывать
+    // уже подтверждённое сохранение. Оставляем локальную версию на месте.
+    const local = [cached, ...copies];
+    const older = local.some(item => item?.revision > data.revision);
+    if (older || [data.state, ...local].some(item => missingPurchases(item, data.stars?.count ?? 0, data.rights || {}))) {
+      closeModal();
+      const reason = older ? 'На устройстве есть более новая версия фермы.' : 'Сервер не подтвердил все покупки.';
+      saveNotice(reason + ' Игра приостановлена. Не очищай данные игры.',
+        'Проверить снова', () => loadFromServer(conflict));
+      return;
+    }
+    starOffer = data.stars || starOffer;
+    rights = data.rights || {};
+    revision = data.revision;
+    retryNeeded = dirty = false;
     // Даже при потере ответа сервер помнит, какой снимок принял.
     const pending = copies.filter(item => !(item.saveId && item.saveId === data.lastSaveId &&
       item.revision + 1 === revision && data.state));
-    if (!cached?.pendingSync && cached?.v === 1 && cached.revision > revision) pending.push(cached);
     const resume = !conflict && pending.length === 1 && pending[0].pendingSync && pending[0].revision === revision;
     if (!resume) {
       for (const item of pending) archiveConflict(item, data);
@@ -481,7 +510,7 @@ async function loadFromServer(conflict = false) {
   if (dirty) syncToServer();
   else showReview();
   renderAll();
-  if (!dirty && !store.get(reviewKey())) toast('☁️ Прогресс загружен с сервера');
+  if (!dirty && !localStorage.getItem(reviewKey())) toast('☁️ Прогресс загружен с сервера');
 }
 
 const DEMO_FARMERS = [
@@ -2401,7 +2430,7 @@ function init() {
   startPanorama();
   paintSprites($('helper'));
   setInterval(tick, 400);
-  if (standalone) return renderAll();
+  if (standalone) return loadOffline();
   loadFromServer().then(() => {
     if (checkingServer || !currentSession()) return;
     if (!inTelegram) toast('👋 Демо-режим: играй здесь или открой в Telegram!', 2600);

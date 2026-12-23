@@ -225,6 +225,26 @@ async function test() {
     await page.reload();
     assert.deepEqual(await ui(),[1,91,2]);
     assert.equal(JSON.parse(await local('happyfarm_v1:offline')).coins,91);
+    // Сбой записи в автономной игре нельзя скрывать временной копией в памяти.
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = () => { throw new DOMException('Full','QuotaExceededError'); };
+      try { plantSeed(0,'wheat'); } finally { Storage.prototype.setItem = original; }
+    });
+    assert.match(await page.innerText('#save-status'), /Не закрывай игру/);
+    assert.equal(JSON.parse(await local('happyfarm_v1:offline')).coins,91);
+    await page.evaluate(() => plantSeed(1,'wheat'));
+    await page.click('#save-status button');
+    await page.reload();
+    assert.deepEqual(await ui(),[1,86,2]);
+    assert.deepEqual(await page.evaluate(() => [S.plots[0].crop,S.plots[1]]),['wheat',null]);
+    // Ошибка чтения не должна приводить к замене существующего профиля новым.
+    await page.evaluate(() => localStorage.setItem(saveKey(),'{broken'));
+    await page.reload();
+    await page.evaluate(() => { plantSeed(0,'wheat'); save(); });
+    assert.equal(await local('happyfarm_v1:offline'),'{broken');
+    assert.equal(await page.isVisible('#app'),false);
+    assert.match(await page.innerText('#save-status'), /прочитать/);
     for (const [k,v] of Object.entries(legacy)) assert.equal(await local(k),v);
     assert.equal(sent.length,beforeFile);
     await page.context().setOffline(false);

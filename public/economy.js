@@ -26,6 +26,16 @@ const ITEMS = {
   goatmilk: { name: 'Козье молоко', emoji: '🥛', sell: 130, sprite: 'goatmilk' }
 };
 const WATER = {caps:[20,25,30,35], premium:50, interval:900000, step:3000};
+// Проверяем уже сохранённую ферму до сокращения поля и запаса воды.
+// Признаки покупки не дают права на неё, они только останавливают запись.
+function missingPurchases(state, paid, rights) {
+  if (!state) return false;
+  const capacity = WATER.caps[state.upgrades?.tank ?? 0];
+  return (state.starPlots || 0) > paid ||
+    (state.garden?.peach && !rights.peach) ||
+    (state.helper?.on && !rights.helper && !rights.bundle) ||
+    (state.water?.n > capacity && !rights.tank && !rights.bundle);
+}
 const UPGRADES = {
   tank: {name:'Запас воды',emoji:'💧',max:3,prices:[350,1100,2600],desc:l=>'запас '+WATER.caps[l],next:l=>'запас '+WATER.caps[l+1]},
   fert:   { name: 'Удобрения', emoji: '🌿', max: 5, prices: [300, 1200, 2500, 4200, 6000], desc: l => 'рост быстрее на ' + (8 * l) + '%', next: l => 'рост быстрее на ' + (8 * (l + 1)) + '%' },
@@ -184,4 +194,4 @@ function restoreEconomy(raw) {
   return {mill,sunStep,donated,helper,gear,cast,castAfter,jobs, garden, gardenStep, madeFruit:raw.madeFruit===true};
 }
 
-if (typeof module !== 'undefined') module.exports = {PRESS, MILL_LEVELS, SUN_GOALS, batchItems, FISHING, FISH, GARDEN_GOALS, WATER, TREES, fruitCycle, CROPS, ANIMALS, ITEMS, UPGRADES, RECIPES, restoreEconomy};
+if (typeof module !== 'undefined') module.exports = {PRESS, MILL_LEVELS, SUN_GOALS, batchItems, FISHING, FISH, GARDEN_GOALS, WATER, TREES, fruitCycle, CROPS, ANIMALS, ITEMS, UPGRADES, RECIPES, restoreEconomy, missingPurchases};

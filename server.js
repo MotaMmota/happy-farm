@@ -313,8 +313,11 @@ const server = http.createServer(async (req, res) => {
       }
       if (!body.state || body.revision!==revision) return sendJson(res,409,{error:'Stale save',revision});
       const paid = stars.count(ident.id);
-      if ((body.state?.starPlots ?? 0) !== paid) return sendJson(res, 409, { error: 'Refresh purchases' });
-      const state = sanitizeState(body.state, ident.demo ? (body.state && body.state.name) : ident.name, paid, entitlements.rights(ident.id));
+      const rights = entitlements.rights(ident.id);
+      if ((body.state?.starPlots ?? 0) !== paid || economy.missingPurchases(previous?.state, paid, rights)) {
+        return sendJson(res, 409, { error: 'Refresh purchases' });
+      }
+      const state = sanitizeState(body.state, ident.demo ? body.state.name : ident.name, paid, rights);
       // В открытой вкладке хозяина ещё нет отметок, оставленных гостем.
       // При изменении состава не переносим их между животными по догадке.
       const herd = previous?.state.animals;
@@ -379,14 +382,18 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const target = players[body.targetId];
       if (!target) return sendJson(res, 200, { result: 'error', error: 'Ферма не найдена' });
-      const animal = (target.state.animals || [])[body.animalIndex];
+      const animals = target.state.animals || [];
+      const animal = Number.isInteger(body.animalIndex) && animals[body.animalIndex];
       if (!animal) return sendJson(res, 200, { result: 'error', error: 'Животное не найдено' });
       const now = Date.now();
       if (animal.lastPetAt && now - animal.lastPetAt < PET_COOLDOWN_MS) {
         return sendJson(res, 200, { result: 'cooldown' });
       }
-      animal.lastPetAt = now;
-      persist();
+      animals[body.animalIndex] = { ...animal, lastPetAt: now };
+      try { persist(); } catch (error) {
+        animals[body.animalIndex] = animal;
+        throw error;
+      }
       return sendJson(res, 200, { result: 'happy', type: animal.type });
     }
     if (p.startsWith('/api/')) return sendJson(res, 404, { error: 'unknown endpoint' });

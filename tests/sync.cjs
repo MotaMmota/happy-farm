@@ -81,7 +81,28 @@ async function test() {
       .replace('const hasIndex =','process.send(server.address().port); const hasIndex =');
     assert.ok(code.includes("server.listen(Number(PORT), '127.0.0.1'"));
     fs.writeFileSync(path.join(dir,'server.js'),code);
+    // Восстановлены профили, но отсутствуют записи о покупках.
+    const incomplete = [
+      {starPlots:2,plots:Array(26).fill({crop:'wheat',plantedAt:1})},
+      {garden:{peach:{cycle:1,start:1,end:2,qty:3}}},
+      {helper:{on:true,next:1}},
+      {water:{n:24,t:Date.now()},upgrades:{tank:0}}
+    ];
+    const profiles = Object.fromEntries(incomplete.map((extra,i) =>
+      ['dev-test'+i,{revision:1,state:{v:1,plots:[],...extra}}]));
+    fs.mkdirSync(path.join(dir,'data'));
+    fs.writeFileSync(path.join(dir,'data','players.json'),JSON.stringify(profiles));
     await start();
+    for (const [id,profile] of Object.entries(profiles)) {
+      const query = '?uid='+id.slice(4);
+      const response = await fetch(base+'/api/sync'+query,{
+        method:'POST',body:JSON.stringify({revision:1,state:{v:1,plots:[],starPlots:0}})
+      });
+      assert.equal(response.status,409);
+      const actual = await (await fetch(base+'/api/state'+query)).json();
+      assert.deepEqual(actual.state,profile.state);
+      assert.equal(actual.revision,1);
+    }
     // Корректная ферма старого формата без ownedPlots и номера операции.
     const old = {v:1, level:8, coins:500, xp:11, barn:{sowing:2}, plots:[], updatedAt:Date.now()+86400000};
     assert.equal((await post({state:old,revision:0})).status,200);
@@ -284,6 +305,58 @@ async function test() {
     assert.match(await other.innerText('#save-status'),/Обе копии сохранены/);
     assert.deepEqual(errors,[]);
     console.log('Storage retry and connection lost between 409 and GET: both copies recovered.');
+
+    // Ответ на GET устарел за время доставки или сервер восстановлен из старой копии.
+    const latest = await read(), cached = await local(a), writes = sent.length;
+    await a.route('**/api/state', route => route.fulfill({ json:{
+      ...latest, revision:9, state:{ ...latest.state, coins:1 }
+    }}), {times:1});
+    await a.reload();
+    await a.waitForSelector('#save-status button');
+    assert.equal(await a.isVisible('#app'),false);
+    assert.deepEqual(await local(a),cached);
+    assert.equal(sent.length,writes);
+    await a.click('#save-status button');
+    await verify(a,unsaved,10);
+    console.log('Older server reply blocked, local copy intact, current version reopened.');
+    // Нельзя открыть обрезанную ферму, если права не совпали с состоянием.
+    const refreshed = await local(a);
+    for (const extra of incomplete) {
+      await a.route('**/api/state', route => route.fulfill({ json:{
+        ...latest, state:{ ...latest.state, ...extra }
+      }}), {times:1});
+      await a.reload();
+      await a.waitForSelector('#save-status button');
+      assert.match(await a.innerText('#save-status'), /покуп/);
+      assert.equal(await a.isVisible('#app'),false);
+      assert.deepEqual(await local(a),refreshed);
+      assert.equal(sent.length,writes);
+    }
+    await a.click('#save-status button');
+    await verify(a,unsaved,10);
+    assert.deepEqual(errors,[]);
+    console.log('Incomplete purchase data blocked before replacing the local farm.');
+
+    // Удалось записать новый черновик, но при обновлении общего кэша кончилось место.
+    const archived = await conflicts(a);
+    await a.evaluate(() => {
+      S.music = false;
+      save();
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === saveKey()) throw new DOMException('Full','QuotaExceededError');
+        return original.call(this,key,value);
+      };
+      try { S.muted = true; save(); } finally { Storage.prototype.setItem = original; }
+    });
+    assert.match(await a.innerText('#save-status'), /Не закрывай игру/);
+    await a.click('#save-status button');
+    await verify(a,unsaved,11);
+    await a.reload();
+    await verify(a,unsaved,11);
+    assert.deepEqual(await conflicts(a),archived);
+    assert.deepEqual(await a.evaluate(() => [S.music,S.muted]),[false,true]);
+    console.log('Retry after partial storage failure left no obsolete drafts.');
   } finally { await browser?.close(); await stop(); fs.rmSync(dir,{recursive:true,force:true}); }
 }
 test().catch(error => { console.error(error); process.exitCode = 1; });
