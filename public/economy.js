@@ -26,6 +26,38 @@ const ITEMS = {
   goatmilk: { name: 'Козье молоко', emoji: '🥛', sell: 130, sprite: 'goatmilk' }
 };
 const WATER = {caps:[20,25,30,35], premium:50, interval:900000, step:3000};
+function refillWater(w, max, at) {
+  if (at < w.t) return;
+  const add = Math.floor((at - w.t) / WATER.interval);
+  w.n = Math.min(max, w.n + add);
+  w.t = w.n === max ? at : w.t + add * WATER.interval;
+}
+
+// Одинаковые периоды и условия для действий на ферме и помощи в гостях.
+const DAILY_MS = 12 * 60 * 60 * 1000;
+const CHALLENGE_TYPES = [
+  { key: 'harvest', name: 'Собери 8 культур',      target: 8,   coins: 60, xp: 20 },
+  { key: 'water',   name: 'Полей 8 грядок',         target: 8,   coins: 60, xp: 20 },
+  { key: 'earn',    name: 'Заработай 150 🪙',      target: 150, coins: 90, xp: 25 },
+  { key: 'feed',    name: 'Покорми 3 животных',    target: 3,   coins: 50, xp: 15 },
+  { key: 'animals', name: 'Купи 1 животное',       target: 1,   coins: 70, xp: 20 }
+];
+const challengePeriod = (at = Date.now()) => Math.floor(at / DAILY_MS);
+function currentChallenge(state, at) {
+  const period = challengePeriod(at);
+  if (state.challenge?.period !== period) {
+    state.challenge = { period, type: CHALLENGE_TYPES[period % CHALLENGE_TYPES.length].key, done: false, claimed: false };
+    state.challengeCount = 0;
+  }
+  return state.challenge;
+}
+function advanceChallenge(state, key, n, at) {
+  const c = currentChallenge(state, at);
+  if (c.done || c.type !== key) return;
+  const def = CHALLENGE_TYPES.find(t => t.key === key);
+  state.challengeCount = (state.challengeCount || 0) + (n || 1);
+  if (state.challengeCount >= def.target) c.done = true;
+}
 // Проверяем уже сохранённую ферму до сокращения поля и запаса воды.
 // Признаки покупки не дают права на неё, они только останавливают запись.
 function missingPurchases(state, paid, rights) {
@@ -194,4 +226,4 @@ function restoreEconomy(raw) {
   return {mill,sunStep,donated,helper,gear,cast,castAfter,jobs, garden, gardenStep, madeFruit:raw.madeFruit===true};
 }
 
-if (typeof module !== 'undefined') module.exports = {PRESS, MILL_LEVELS, SUN_GOALS, batchItems, FISHING, FISH, GARDEN_GOALS, WATER, TREES, fruitCycle, CROPS, ANIMALS, ITEMS, UPGRADES, RECIPES, restoreEconomy, missingPurchases};
+if (typeof module !== 'undefined') module.exports = {PRESS, MILL_LEVELS, SUN_GOALS, batchItems, FISHING, FISH, GARDEN_GOALS, WATER, TREES, fruitCycle, CROPS, ANIMALS, ITEMS, UPGRADES, RECIPES, restoreEconomy, missingPurchases, refillWater, advanceChallenge};

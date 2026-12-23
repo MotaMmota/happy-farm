@@ -9,7 +9,6 @@ const WATER_REGEN_MS = WATER.interval;
 const waterMax = () => rights.tank || rights.bundle ? WATER.premium : WATER.caps[S.upgrades.tank||0];
 const hasHelper = () => rights.helper || rights.bundle;
 const waterLabel = () => rights.bundle ? '∞' : S.water.n + '/' + waterMax();
-const DAILY_MS = 12 * 60 * 60 * 1000;
 const STARTER_PRICES = [30, 80, 130, 180];
 const STARTER_SIZE = 2 + STARTER_PRICES.length;
 // Черновые цены за каждую грядку в паре, в порядке покупки.
@@ -89,21 +88,8 @@ const ACHIEVEMENTS = [
   { id: 'earn_5000',     name: 'Магнат',        emoji: '👑', desc: 'Заработай 5000 монет',    check: () => (S.counters.earned || 0) >= 5000,   reward: 500 }
 ];
 
-const CHALLENGE_TYPES = [
-  { key: 'harvest', name: 'Собери 8 культур',      target: 8,   coins: 60, xp: 20 },
-  { key: 'water',   name: 'Полей 8 грядок',         target: 8,   coins: 60, xp: 20 },
-  { key: 'earn',    name: 'Заработай 150 🪙',      target: 150, coins: 90, xp: 25 },
-  { key: 'feed',    name: 'Покорми 3 животных',    target: 3,   coins: 50, xp: 15 },
-  { key: 'animals', name: 'Купи 1 животное',       target: 1,   coins: 70, xp: 20 }
-];
-const challengePeriod = () => Math.floor(Date.now() / DAILY_MS);
 function rollChallenge() {
-  const period = challengePeriod();
-  if (!S.challenge || S.challenge.period !== period) {
-    S.challenge = { period, type: CHALLENGE_TYPES[period % CHALLENGE_TYPES.length].key, done: false, claimed: false };
-    S.challengeCount = 0;
-  }
-  return S.challenge;
+  return currentChallenge(S);
 }
 function challengeInfo() {
   const c = rollChallenge();
@@ -111,11 +97,7 @@ function challengeInfo() {
   return { c, def, val: Math.min(S.challengeCount || 0, def.target) };
 }
 function bumpChallenge(key, n) {
-  const c = rollChallenge();
-  if (c.done || c.type !== key) return;
-  const def = CHALLENGE_TYPES.find(t => t.key === key);
-  S.challengeCount = (S.challengeCount || 0) + (n || 1);
-  if (S.challengeCount >= def.target) c.done = true;
+  advanceChallenge(S, key, n);
 }
 
 const standalone = typeof location === 'undefined' || location.protocol === 'file:';
@@ -389,24 +371,50 @@ async function syncToServer() {
   clearTimeout(flushTimer);
   const request = loadNumber;
   const sent = draft;
-  const body = JSON.stringify({ state:sent, revision:sent.revision, owner:scope, saveId:sent.saveId });
+  const help = sent.pendingHelp;
+  const body = JSON.stringify({ ...(help || { state:sent }), revision:sent.revision, owner:scope, saveId:sent.saveId });
   // Во время отправки снимок неизменен. Повторяем его целиком, не выполняя действие заново.
   saveNotice('Сохраняем ферму…');
-  syncing = apiFetch('/api/sync', {method:'POST', headers:apiHeaders(), body, keepalive:true}, 20000)
+  syncing = apiFetch(help ? '/api/help' : '/api/sync', {method:'POST', headers:apiHeaders(), body, keepalive:true}, 20000)
     .then(data => {
       if (request !== loadNumber || !currentSession()) return;
-      if (data.owner !== scope || data.ok !== true || data.saveId !== sent.saveId ||
-          data.revision !== sent.revision + 1) throw new Error('Неверное подтверждение');
+      const denied = help && data.ok === false;
+      if (data.owner !== scope || data.saveId !== sent.saveId || (!denied && data.ok !== true) ||
+          data.revision !== sent.revision + (denied ? 0 : 1)) throw new Error('Неверное подтверждение');
+      if (help && !denied) {
+        // Сервер уже списал воду и выдал награду. Не повторяем эти действия здесь.
+        const { coins, water, counters, challenge, challengeCount } = data.state || {};
+        if (![coins, water?.n, water?.t, counters?.water, challengeCount].every(Number.isSafeInteger) ||
+            !challenge || missingPurchases({ ...S, water }, starOffer.count, rights)) {
+          return loadFromServer(true);
+        }
+        Object.assign(S, { coins, water, challenge, challengeCount });
+        S.counters.water = counters.water;
+      }
+      for (const mark of data.watered || []) {
+        const plot = S.plots[mark.index];
+        if (plot && plot.crop === mark.crop && plot.plantedAt === mark.plantedAt) plot.wateredAt = mark.wateredAt;
+      }
       revision = S.revision = data.revision;
       delete S.pendingSync;
       delete S.saveId;
+      delete S.pendingHelp;
       dirty = retryNeeded = false;
       try {
         cacheConfirmed();
         localStorage.removeItem(pendingPrefix() + sent.saveId);
         draft = null;
         showReview();
-      } catch { storageError(); }
+      } catch { return storageError(); }
+      if (help) {
+        if (denied) toast(data.error);
+        else {
+          SFX.water(); haptic('success');
+          toast('💧 Спасибо за помощь! +' + data.reward + ' 🪙');
+          updateHud(); renderQuests();
+        }
+        if ($('modal-root').querySelector('.visit-grid')) visitFarm(help.targetId);
+      }
     }).catch(error => {
       if (request !== loadNumber || !currentSession()) return;
       if (error.status === 409) return loadFromServer(true);
@@ -665,11 +673,7 @@ function escapeHtml(s) {
 }
 
 function refill(at) {
-  const w=S.water, max=waterMax();
-  if (at<w.t) return;
-  const add=Math.floor((at-w.t)/WATER_REGEN_MS);
-  w.n=Math.min(max,w.n+add);
-  w.t=w.n===max?at:w.t+add*WATER_REGEN_MS;
+  refillWater(S.water, waterMax(), at);
 }
 // Only planted crops create work. Jump directly to a refill or a pending visit.
 function nextDry(at) {
@@ -1357,7 +1361,8 @@ async function visitFarm(id) {
       '" data-soil="' + (p && p.watered ? 'wet' : 'dry') + '"></canvas>';
     const canHelp = p && p.growing && !p.watered && !farm.demo;
     html += '<div class="plot' + (!unlocked ? ' locked' : '') + (canHelp ? ' helpable' : '') + '"' +
-      (canHelp ? ' data-action="help" data-id="' + farm.id + '" data-idx="' + i + '"' : '') + '>' + inner +
+      (canHelp ? ' data-action="help" data-id="' + escapeHtml(farm.id) + '" data-idx="' + i +
+        '" data-crop="' + escapeHtml(p.crop) + '" data-planted="' + p.plantedAt + '"' : '') + '>' + inner +
       (p && p.ready ? '<div class="badge">❗</div>' : '') +
       (canHelp ? '<div class="badge">💧</div>' : '') +
       '</div>';
@@ -1371,26 +1376,21 @@ async function visitFarm(id) {
   openModal(html);
   paintSprites($('modal-root'));
 }
-async function helpWater(id, idx) {
-  if (!useWater()) return;
-  try {
-    const r = await apiFetch('/api/help', { method: 'POST', headers: apiHeaders(), body: JSON.stringify({ targetId: id, plotIndex: idx }) }, 20000);
-    if (r.ok) {
-      S.coins += r.reward || 5;
-      S.counters.water++;
-      bumpChallenge('water', 1);
-      SFX.water(); haptic('success');
-      toast('💧 Спасибо за помощь! +' + (r.reward || 5) + ' 🪙');
-      save(); updateHud(); renderQuests();
-      visitFarm(id);
-    } else {
-      if (!rights.bundle) S.water.n = Math.min(waterMax(), S.water.n + 1); updateHud();
-      toast(r.error || 'Эту грядку уже полили 💧');
-    }
-  } catch (e) {
-    if (!rights.bundle) S.water.n = Math.min(waterMax(), S.water.n + 1); updateHud();
-    toast('Нужно подключение к серверу 🌐');
+async function helpWater(targetId, plotIndex, crop, plantedAt) {
+  if (standalone || !canStartAction() || !crop || !Number.isFinite(plantedAt)) return;
+  regenWater();
+  if (!rights.bundle && !S.water.n) {
+    toast('💧 Вода кончилась! +1 через ' + fmtTime(Math.ceil(waterLeftMs() / 1000)), 2600);
+    return;
   }
+  // Сначала подтверждаем собственные действия. При конфликте или смене
+  // аккаунта полив из старого окна нельзя переносить на новую версию.
+  const request = loadNumber;
+  if (dirty) await syncToServer();
+  if (request !== loadNumber || dirty || !canStartAction()) return;
+  S.pendingHelp = { targetId, plotIndex, crop, plantedAt };
+  save();
+  return syncToServer();
 }
 const PET_MESSAGES = {
   chicken: '🐔 Курица довольно кудахчет!',
@@ -2384,7 +2384,10 @@ document.addEventListener('click', e => {
   else if (a === 'open-barn') { SFX.click(); openBarn(); }
   else if (a === 'close-modal') { SFX.click(); closeModal(); }
   else if (a === 'visit') visitFarm(el.dataset.id);
-  else if (a === 'help') { e.stopPropagation(); helpWater(el.dataset.id, +el.dataset.idx); }
+  else if (a === 'help') {
+    e.stopPropagation();
+    helpWater(el.dataset.id, +el.dataset.idx, el.dataset.crop, +el.dataset.planted);
+  }
   else if (a === 'pet') { e.stopPropagation(); petAnimal(el.dataset.id, +el.dataset.idx); }
   else if (a === 'refresh-friends') { SFX.click(); renderFriends(true); }
   else if (a === 'mute') {

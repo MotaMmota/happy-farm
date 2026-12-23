@@ -125,8 +125,17 @@ async function checkFarms(size) {
     now++;
     await checkPet('dev-owner', 0);
     await checkPet('dev-owner', 1);
-    const water = await api('guest', 'help', { targetId: 'dev-owner', plotIndex: 0 });
-    assert.deepEqual(water, { ok: true, reward: 5 });
+    const seed = await api('owner', 'state');
+    const action = { owner:'demo:dev-guest', revision:(await api('guest','state')).revision,
+      targetId:'dev-owner', plotIndex:0, crop:'wheat', plantedAt:seed.state.plots[0].plantedAt };
+    const ripe = await api('guest', 'help', { ...action, saveId:'1'.repeat(32) });
+    assert.equal(ripe.ok, false);
+    assert.match(ripe.error, /не нужен/);
+    seed.state.plots[0] = { crop:'wheat', plantedAt:now };
+    await api('owner', 'sync', seed);
+    const water = await api('guest', 'help', { ...action, plantedAt:now, saveId:'2'.repeat(32) });
+    assert.equal(water.ok, true);
+    assert.equal(water.reward, 5);
     assert.equal((await visit()).plots[0].watered, true);
     assert.equal((await api('guest', 'state')).state.coins, guest.state.coins + 5);
     // Обратный визит к фермеру с единственной стартовой курицей.

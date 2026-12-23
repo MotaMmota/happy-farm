@@ -53,8 +53,8 @@ async function callBot(method, body) {
 const entitlements = require('./entitlements').ledger(DATA_DIR);
 const stars = require('./stars').createStars(DATA_DIR, starsEnabled ? callBot : null);
 
-function persist() {
-  fs.writeFileSync(DATA_FILE+'.tmp',JSON.stringify(players));
+function persist(snapshot = players) {
+  fs.writeFileSync(DATA_FILE+'.tmp',JSON.stringify(snapshot));
   fs.renameSync(DATA_FILE+'.tmp',DATA_FILE);
 }
 
@@ -171,13 +171,12 @@ function identify(req, url) {
   return { id: 'dev-' + String(uid).slice(0, 40), name: 'Фермер', demo: true };
 }
 
-function publicFarm(id) {
+function publicFarm(id, now = Date.now()) {
   const p = players[id];
   if (!p) return null;
   const s = p.state;
   const upg = s.upgrades || {};
   const fert = upg.fert || 0, can = upg.can || 0;
-  const now = Date.now();
   const plots = (s.plots || []).map(plot => {
     if (!plot) return null;
     const growMs = (CROP_GROW[plot.crop] || 60) * 1000 * (1 - 0.08 * fert);
@@ -186,7 +185,7 @@ function publicFarm(id) {
     if (plot.wateredAt) elapsed = (plot.wateredAt - plot.plantedAt) + mult * (now - plot.wateredAt);
     const frac = Math.min(1, elapsed / growMs);
     const stage = Math.floor(Math.max(0, frac) * 3);
-    return { crop: plot.crop, stage, ready: frac >= 1, growing: frac < 1, watered: !!plot.wateredAt };
+    return { crop: plot.crop, plantedAt: plot.plantedAt, stage, ready: frac >= 1, growing: frac < 1, watered: !!plot.wateredAt };
   });
   return { id, name: p.name, level: s.level || 1, ownedPlots: s.ownedPlots, plots, animals: (s.animals || []).map(a => a.type), isBot: !!p.isBot };
 }
@@ -246,6 +245,83 @@ function sanitizeState(incoming, name, starPlots = 0, rights = {}) {
   else if (peach) clean.garden.peach=economy.fruitCycle('peach',peach.cycle,peach.start,rights.seed);
   if (!rights.helper && !rights.bundle) clean.helper={on:false,next:0};
   return clean;
+}
+
+function samePlant(a, b) {
+  return a && b && a.crop === b.crop && a.plantedAt === b.plantedAt;
+}
+function saveAck(owner, player) {
+  // В том числе при повторе: после первой записи мог зайти ещё один гость.
+  const watered = [];
+  player.state.plots?.forEach((plot, index) => {
+    if (plot?.wateredAt) watered.push({ ...plot, index });
+  });
+  return { ok:true, owner, revision:player.revision, saveId:player.lastSaveId, serverTime:Date.now(), watered };
+}
+function helpWater(ident, body, res) {
+  const { targetId, plotIndex, crop, plantedAt, saveId, revision } = body;
+  const owner = (ident.demo ? 'demo:' : 'telegram:') + ident.id;
+  if (body.owner !== owner) return sendJson(res, 403, { error: 'Wrong save owner' });
+  if (typeof saveId !== 'string' || !/^[a-f0-9]{32}$/.test(saveId) ||
+      typeof targetId !== 'string' || !Number.isInteger(plotIndex) || plotIndex < 0 ||
+      typeof crop !== 'string' || !Number.isFinite(plantedAt)) {
+    return sendJson(res, 400, { error: 'Invalid help' });
+  }
+  const me = players[ident.id];
+  if (!me) return sendJson(res, 409, { error: 'Missing farm' });
+  const rights = entitlements.rights(ident.id);
+  const paid = stars.count(ident.id);
+  if ((me.state.starPlots ?? 0) !== paid || economy.missingPurchases(me.state, paid, rights)) {
+    return sendJson(res, 409, { error: 'Refresh purchases' });
+  }
+  // Отдельный формат отличает полив от /sync с тем же номером записи.
+  const digest = 'help:' + JSON.stringify([targetId, plotIndex, crop, plantedAt]);
+  const confirm = player => {
+    const { coins, water, counters, challenge, challengeCount } = player.state;
+    return sendJson(res, 200, { ...saveAck(owner, player), reward:5,
+      state:{ coins, water, counters:{water:counters.water}, challenge, challengeCount } });
+  };
+  if (me.lastSaveId === saveId) {
+    if (revision !== me.revision - 1 || digest !== me.saveDigest) return sendJson(res, 409, { error:'Different help' });
+    return confirm(me);
+  }
+  if (revision !== (me.revision || 0)) return sendJson(res, 409, { error:'Stale save' });
+  const deny = error => sendJson(res, 200, { ok:false, owner, saveId, revision, error });
+  if (targetId === ident.id) return deny('Свою грядку полей сам 😉');
+  const target = players[targetId];
+  if (!target?.state) return deny('Ферма не найдена');
+  const plot = target.state.plots?.[plotIndex];
+  if (!plot) return deny('Грядка пуста');
+  if (!samePlant(plot, body)) return deny('На грядке уже другая посадка');
+  if (plot.wateredAt) return deny('Уже полито 💧');
+  const now = Date.now();
+  if (plot.plantedAt > now || !publicFarm(targetId, now).plots[plotIndex].growing) return deny('Полив уже не нужен');
+  if (economy.missingPurchases(target.state, stars.count(targetId), entitlements.rights(targetId))) {
+    return deny('Не удалось подтвердить покупки хозяина');
+  }
+
+  const s = me.state;
+  const water = { n:economy.WATER.caps[0], t:now, ...s.water };
+  const max = rights.tank || rights.bundle ? economy.WATER.premium : economy.WATER.caps[s.upgrades?.tank || 0];
+  economy.refillWater(water, max, now);
+  if (!rights.bundle) {
+    if (!water.n) return deny('Вода кончилась 💧');
+    water.n--;
+  }
+  const state = { ...s, water, coins:(s.coins || 0) + 5, updatedAt:now,
+    counters:{ ...s.counters, water:(s.counters?.water || 0) + 1 }, challenge:{ ...s.challenge } };
+  economy.advanceChallenge(state, 'water', 1, now);
+  const plots = target.state.plots.slice();
+  plots[plotIndex] = { ...plot, wateredAt:now };
+  // Один синхронный обмен файла для обеих ферм. До успешного переименования
+  // живые профили не меняются, в том числе вложенные счётчики и задание.
+  const next = { ...players,
+    [targetId]: { ...target, updatedAt:now, state:{ ...target.state, plots, updatedAt:now } },
+    [ident.id]: { ...me, state, revision:revision + 1, lastSaveId:saveId, saveDigest:digest, updatedAt:now }
+  };
+  persist(next);
+  players = next;
+  return confirm(next[ident.id]);
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.mp3': 'audio/mpeg' };
@@ -309,7 +385,7 @@ const server = http.createServer(async (req, res) => {
         if (body.revision !== revision - 1 || digest !== previous.saveDigest) {
           return sendJson(res,409,{error:'Different save',revision});
         }
-        return sendJson(res, 200, { ok:true, owner, revision, saveId, serverTime:Date.now() });
+        return sendJson(res, 200, saveAck(owner, previous));
       }
       if (!body.state || body.revision!==revision) return sendJson(res,409,{error:'Stale save',revision});
       const paid = stars.count(ident.id);
@@ -318,6 +394,11 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 409, { error: 'Refresh purchases' });
       }
       const state = sanitizeState(body.state, ident.demo ? body.state.name : ident.name, paid, rights);
+      // Номер грядки сам по себе не отличает новый посев от прежнего.
+      state.plots.forEach((plot, i) => {
+        const old = previous?.state.plots?.[i];
+        if (old?.wateredAt && samePlant(old, plot)) plot.wateredAt = old.wateredAt;
+      });
       // В открытой вкладке хозяина ещё нет отметок, оставленных гостем.
       // При изменении состава не переносим их между животными по догадке.
       const herd = previous?.state.animals;
@@ -335,7 +416,7 @@ const server = http.createServer(async (req, res) => {
         if (previous) players[ident.id]=previous; else delete players[ident.id];
         throw error;
       }
-      return sendJson(res, 200, { ok: true, owner, revision:revision+1, saveId, serverTime: Date.now() });
+      return sendJson(res, 200, saveAck(owner, players[ident.id]));
     }
     if (p === '/api/leaderboard' && req.method === 'GET') {
       tendBots();
@@ -362,19 +443,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/help' && req.method === 'POST') {
       const ident = identify(req, url);
       if (!ident) return sendJson(res, 401, { error: 'bad initData' });
-      const body = await readBody(req);
-      const target = players[body.targetId];
-      if (!target) return sendJson(res, 404, { ok: false, error: 'Ферма не найдена' });
-      if (body.targetId === ident.id) return sendJson(res, 200, { ok: false, error: 'Свою грядку полей сам 😉' });
-      const plot = (target.state.plots || [])[body.plotIndex];
-      if (!plot) return sendJson(res, 200, { ok: false, error: 'Грядка пуста' });
-      if (plot.wateredAt) return sendJson(res, 200, { ok: false, error: 'Уже полито 💧' });
-      plot.wateredAt = Date.now();
-      target.updatedAt = Date.now();
-      const me = players[ident.id];
-      if (me) { me.state.coins = (me.state.coins || 0) + 5; me.state.counters.water = (me.state.counters.water || 0) + 1; }
-      persist();
-      return sendJson(res, 200, { ok: true, reward: 5 });
+      return helpWater(ident, await readBody(req), res);
     }
     if (p === '/api/pet' && req.method === 'POST') {
       const ident = identify(req, url);
