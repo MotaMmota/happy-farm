@@ -7,7 +7,7 @@ const CROPS = {
   pumpkin:    { name: 'Тыква',     emoji: '🎃', seed: 60,  grow: 180, sell: 160, xp: 25, unlock: 5, sprite: 'pumpkin' },
   eggplant:   { name: 'Баклажан',  emoji: '🍆', seed: 85,  grow: 240, sell: 230, xp: 34, unlock: 6, sprite: 'eggplant' },
   strawberry: { name: 'Клубника',  emoji: '🍓', seed: 120, grow: 300, sell: 330, xp: 45, unlock: 7, sprite: 'strawberry' },
-  sunflower:  { name: 'Подсолнух', emoji: '🌻', seed: 200, grow: 420, sell: 480, xp: 65, unlock: 8, sprite: 'sunflower' }
+  sunflower:  { name: 'Подсолнух', emoji: '🌻', seed: 200, grow: 300, sell: 480, xp: 65, unlock: 8, sprite: 'sunflower' }
 };
 const ANIMALS = {
   chicken: { name: 'Курица', emoji: '🐔', cost: 100, feed: 'wheat',  produce: 60,  item: 'egg',      xp: 5,  unlock: 2, sprite: 'chicken' },
@@ -19,11 +19,11 @@ const ANIMALS = {
 };
 const ITEMS = {
   egg:  { name: 'Яйца',   emoji: '🥚', sell: 20,  sprite: 'egg' },
-  down: { name: 'Пух',    emoji: '🪶', sell: 35,  sprite: 'down' },
+  down: { name: 'Пух',    emoji: '🪶', sell: 45,  sprite: 'down' },
   milk: { name: 'Молоко', emoji: '🥛', sell: 60,  sprite: 'milk' },
   truffle: { name: 'Трюфели', emoji: '🍄', sell: 85, sprite: 'truffle' },
-  wool: { name: 'Шерсть', emoji: '🧶', sell: 100, sprite: 'wool' },
-  goatmilk: { name: 'Козье молоко', emoji: '🥛', sell: 130, sprite: 'goatmilk' }
+  wool: { name: 'Шерсть', emoji: '🧶', sell: 115, sprite: 'wool' },
+  goatmilk: { name: 'Козье молоко', emoji: '🥛', sell: 180, sprite: 'goatmilk' }
 };
 const WATER = {caps:[20,25,30,35], premium:50, interval:900000, step:3000};
 function refillWater(w, max, at) {
@@ -132,16 +132,16 @@ const SUN_GOALS = [
 const ALT_FEED = {chicken:'henMix',cow:'cowMix',pig:'pigMix',goat:'goatMix'};
 const RECIPES = {
   kernels: {name:'Семечки', station:PRESS, unlock:8, inputs:{sunflower:1}, seconds:120, qty:4, sell:115},
-  sowing: {name:'Семена подсолнуха', station:PRESS, unlock:8, inputs:{kernels:1}, fee:80, seconds:180, qty:1, sell:0},
-  oil: {name:'Подсолнечное масло', station:PRESS, unlock:8, inputs:{kernels:4}, seconds:360, qty:1, sell:510, extra:{meal:1}},
+  sowing: {name:'Семена подсолнуха', station:PRESS, unlock:8, inputs:{kernels:1}, fee:10, seconds:180, qty:1, sell:0},
+  oil: {name:'Подсолнечное масло', station:PRESS, unlock:8, inputs:{kernels:4}, seconds:360, qty:1, sell:600, extra:{meal:1}},
   roasted: {name:'Жареные семечки', station:PRESS, unlock:8, goal:1, inputs:{kernels:2}, seconds:240, qty:1, sell:260},
-  friedPotato: {name:'Жареный картофель', station:'Кухня', unlock:9, inputs:{oil:1,potato:2}, seconds:300, qty:1, sell:615},
-  mayo: {name:'Майонез', station:'Кухня', unlock:10, inputs:{oil:1,egg:2}, seconds:420, qty:1, sell:610},
-  salad: {name:'Овощной салат', station:'Кухня', unlock:10, inputs:{oil:1,tomato:1,cabbage:1}, seconds:360, qty:1, sell:680},
-  stew: {name:'Овощное рагу', station:'Кухня', unlock:11, inputs:{oil:1,potato:1,carrot:1,onion:1}, seconds:600, qty:1, sell:695},
-  friedFish: {name:'Жареный карась', station:'Кухня', unlock:12, inputs:{oil:1,crucian:1}, seconds:480, qty:1, sell:590},
-  fishVeg: {name:'Рыба с овощами', station:'Кухня', unlock:14, inputs:{oil:1,carp:1,carrot:1,onion:1}, seconds:900, qty:1, sell:780},
-  pies: {name:'Пирожки с капустой', station:'Пекарня', unlock:15, goal:3, inputs:{flour:1,cabbage:1,oil:1}, seconds:720, qty:1, sell:650},
+  friedPotato: {name:'Жареный картофель', station:'Кухня', unlock:9, inputs:{oil:1,potato:2}, seconds:300, qty:1, sell:705},
+  mayo: {name:'Майонез', station:'Кухня', unlock:10, inputs:{oil:1,egg:2}, seconds:420, qty:1, sell:700},
+  salad: {name:'Овощной салат', station:'Кухня', unlock:10, inputs:{oil:1,tomato:1,cabbage:1}, seconds:360, qty:1, sell:770},
+  stew: {name:'Овощное рагу', station:'Кухня', unlock:11, inputs:{oil:1,potato:1,carrot:1,onion:1}, seconds:600, qty:1, sell:785},
+  friedFish: {name:'Жареный карась', station:'Кухня', unlock:12, inputs:{oil:1,crucian:1}, seconds:480, qty:1, sell:680},
+  fishVeg: {name:'Рыба с овощами', station:'Кухня', unlock:14, inputs:{oil:1,carp:1,carrot:1,onion:1}, seconds:900, qty:1, sell:870},
+  pies: {name:'Пирожки с капустой', station:'Пекарня', unlock:15, goal:3, inputs:{flour:1,cabbage:1,oil:1}, seconds:720, qty:1, sell:740},
   henMix: {name:'Смесь для кур', station:'Кормоцех', unlock:8, inputs:{meal:1,wheat:1,corn:1}, seconds:100, qty:10, sell:14},
   cowMix: {name:'Смесь для коров', station:'Кормоцех', unlock:8, inputs:{meal:1,carrot:1,cabbage:1,wheat:1}, seconds:90, qty:3, sell:33},
   pigMix: {name:'Смесь для свиней', station:'Кормоцех', unlock:8, inputs:{meal:1,potato:1,beet:1}, seconds:90, qty:2, sell:44},

@@ -37,11 +37,15 @@ async function test() {
     const fresh = await state();
     assert.equal(fresh.ownedPlots, 2);
     assert.equal(await page.locator('#plot-grid .locked').count(), 22);
+    assert.equal(await page.locator('#plot-grid .locked:visible').count(),1);
+    assert.match(await page.innerText('#pinned-goal'),/Первая курица/);
+    assert.equal(await page.locator('.zones button:visible').count(),0);
     await click('#plot-2');
     assert.equal((await state()).ownedPlots, 2);
     await click('[data-tab=animals]');
     await click('.modal [data-action=track]');
     await click('#plot-0');
+    assert.equal(await page.locator('.modal .shop-item').count(),3);
     await click('[data-key="crop:carrot"] button');
     await click('.modal [data-action=track]');
     assert.equal((await state()).trackedGoal, 'crop:carrot');
@@ -109,6 +113,7 @@ async function test() {
           tap('[data-action=open-barn]');
           if (!round) tap('[data-action=sell-one]');
           tap('[data-action=sell-all]');
+          if (document.querySelector('[data-action=confirm-sell-all]')) tap('[data-action=confirm-sell-all]');
           tap('.close-x');
           const n = S.ownedPlots;
           if (n < 5) document.querySelector('#plot-' + (n + 1)).click();

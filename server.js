@@ -61,6 +61,16 @@ function persist(snapshot = players) {
 const CROP_KEYS = ['wheat', 'carrot', 'tomato', 'corn', 'pumpkin', 'eggplant', 'strawberry', 'sunflower'];
 const CROP_UNLOCK = { wheat: 1, carrot: 2, tomato: 3, corn: 4, pumpkin: 5, eggplant: 6, strawberry: 7, sunflower: 8 };
 const economy = require('./public/economy');
+// Только исходники из поставки игры. Данные профиля и команды передаются
+// аргументами, никогда не попадают в текст программы. Каждая запись получает
+// собственные S и rights, без общих переменных между запросами.
+const readSource = file => fs.readFileSync(require.resolve('./public/' + file), 'utf8');
+const gameSource = readSource('game.js');
+const boundary = gameSource.indexOf('// Browser event handlers');
+if (boundary < 0) throw new Error('Не найдена граница игровых правил');
+const replayFarm = require('node:vm').compileFunction(
+  readSource('economy.js') + '\n' + gameSource.slice(0, boundary) +
+  '\nreturn replayActions(input);', ['input', 'Date', 'module']);
 const CROP_GROW = Object.fromEntries(Object.entries(economy.CROPS).map(([k,c])=>[k,c.grow]));
 const ANIMAL_KEYS = ['chicken', 'rabbit', 'cow', 'pig', 'sheep', 'goat'];
 const ANIMAL_UNLOCK = { chicken: 2, rabbit: 3, cow: 4, pig: 5, sheep: 6, goat: 7 };
@@ -189,7 +199,11 @@ function publicFarm(id, now = Date.now()) {
   });
   return { id, name: p.name, level: s.level || 1, ownedPlots: s.ownedPlots, plots, animals: (s.animals || []).map(a => a.type), isBot: !!p.isBot };
 }
-const totalXp = s => { let t = s.xp || 0; for (let l = 1; l < (s.level || 1); l++) t += 50 * l; return t; };
+const totalXp = s => (s.xp || 0) + 25 * (s.level || 1) * ((s.level || 1) - 1);
+function visibleFarm(ident, id) {
+  return typeof id === 'string' && Object.hasOwn(players,id) &&
+    (players[id].isBot || id.startsWith(ident.demo ? 'dev-' : 'tg-'));
+}
 
 function sanitizeState(incoming, name, starPlots = 0, rights = {}) {
   const s = incoming || {};
@@ -287,6 +301,7 @@ function helpWater(ident, body, res) {
   }
   if (revision !== (me.revision || 0)) return sendJson(res, 409, { error:'Stale save' });
   const deny = error => sendJson(res, 200, { ok:false, owner, saveId, revision, error });
+  if (!visibleFarm(ident,targetId)) return deny('Ферма недоступна');
   if (targetId === ident.id) return deny('Свою грядку полей сам 😉');
   const target = players[targetId];
   if (!target?.state) return deny('Ферма не найдена');
@@ -377,6 +392,10 @@ const server = http.createServer(async (req, res) => {
       // Старые клиенты передают только revision. Для новых повтор уже принятого
       // снимка возвращает прежнее подтверждение, даже после перезапуска сервера.
       const { saveId } = body;
+      if (!ident.demo && (!saveId || !body.owner || !Array.isArray(body.state?.actions) ||
+          body.state.actions.length > 256)) {
+        return sendJson(res,409,{error:'Reload current game',revision});
+      }
       if (saveId !== undefined && (typeof saveId !== 'string' || !/^[a-f0-9]{32}$/.test(saveId))) {
         return sendJson(res, 400, { error: 'Invalid save id' });
       }
@@ -385,7 +404,7 @@ const server = http.createServer(async (req, res) => {
         if (body.revision !== revision - 1 || digest !== previous.saveDigest) {
           return sendJson(res,409,{error:'Different save',revision});
         }
-        return sendJson(res, 200, saveAck(owner, previous));
+        return sendJson(res, 200, { ...saveAck(owner, previous), ...(!ident.demo && {confirmed:previous.state}) });
       }
       if (!body.state || body.revision!==revision) return sendJson(res,409,{error:'Stale save',revision});
       const paid = stars.count(ident.id);
@@ -393,7 +412,20 @@ const server = http.createServer(async (req, res) => {
       if ((body.state?.starPlots ?? 0) !== paid || economy.missingPurchases(previous?.state, paid, rights)) {
         return sendJson(res, 409, { error: 'Refresh purchases' });
       }
-      const state = sanitizeState(body.state, ident.demo ? body.state.name : ident.name, paid, rights);
+      let candidate = body.state;
+      if (!ident.demo) {
+        const now = Date.now();
+        candidate = replayFarm({
+          saved:previous?.state && JSON.parse(JSON.stringify(previous.state)),
+          paid, rights, actions:body.state.actions
+        }, {now:()=>now});
+        if (!candidate) return sendJson(res,409,{error:'Action rejected',revision});
+        // Остальные поля входящего снимка нужны только для локального восстановления.
+        candidate.music = body.state.music !== false;
+        candidate.muted = !!body.state.muted;
+        candidate.trackedGoal = body.state.trackedGoal;
+      }
+      const state = sanitizeState(candidate, ident.demo ? candidate.name : ident.name, paid, rights);
       // Номер грядки сам по себе не отличает новый посев от прежнего.
       state.plots.forEach((plot, i) => {
         const old = previous?.state.plots?.[i];
@@ -416,7 +448,7 @@ const server = http.createServer(async (req, res) => {
         if (previous) players[ident.id]=previous; else delete players[ident.id];
         throw error;
       }
-      return sendJson(res, 200, saveAck(owner, players[ident.id]));
+      return sendJson(res, 200, { ...saveAck(owner, players[ident.id]), ...(!ident.demo && {confirmed:state}) });
     }
     if (p === '/api/leaderboard' && req.method === 'GET') {
       const ident = identify(req, url);
@@ -437,8 +469,11 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { leaderboard, demo: !!ident.demo });
     }
     if (p.startsWith('/api/farm/') && req.method === 'GET') {
-      tendBots();
+      const ident = identify(req,url);
+      if (!ident) return sendJson(res,401,{error:'bad initData'});
       const id = decodeURIComponent(p.slice('/api/farm/'.length));
+      if (!visibleFarm(ident,id)) return sendJson(res,404,{error:'not found'});
+      tendBots();
       const farm = publicFarm(id);
       if (!farm) return sendJson(res, 404, { error: 'not found' });
       return sendJson(res, 200, farm);
@@ -452,6 +487,7 @@ const server = http.createServer(async (req, res) => {
       const ident = identify(req, url);
       if (!ident) return sendJson(res, 401, { error: 'bad initData' });
       const body = await readBody(req);
+      if (!visibleFarm(ident,body.targetId)) return sendJson(res,404,{error:'not found'});
       const target = players[body.targetId];
       if (!target) return sendJson(res, 200, { result: 'error', error: 'Ферма не найдена' });
       const animals = target.state.animals || [];

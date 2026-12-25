@@ -34,8 +34,8 @@
   <main>
     <section class="tab active" id="tab-farm">
       <div class="zones"><button class="btn small plain" data-action="garden">🌳 Сад</button><button class="btn small plain" data-action="workshop">⚙️ Цеха</button><button class="btn small plain" data-action="lake">🎣 Пруд</button><button class="btn small plain" data-action="water">💧 Вода</button></div>
-      <div class="section-title">🌱 Грядки</div>
-      <div class="hint">Пустая грядка — посадить · растёт — полить (×<span id="hint-mult">2</span> скорость) · созрело — собрать!</div>
+      <div class="field-title"><span>🌱 Грядки</span><span id="field-time"></span></div>
+      <div class="hint" id="field-hint">Нажми на пустую грядку для посадки. Полив ускоряет рост в <span id="hint-mult">2</span> раза.</div>
       <div id="pinned-goal"></div>
       <div class="field"><span id="cottage" hidden>🏡</span><div id="helper" hidden><canvas data-sprite="helper" width="16" height="16"></canvas></div><div class="plot-grid" id="plot-grid"></div></div>
       <div id="sun-trophies" class="sun-banner"></div>

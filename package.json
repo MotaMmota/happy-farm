@@ -7,6 +7,8 @@
   "scripts": {
     "start": "node server.js",
     "build": "node build.js",
+    "build:playtest": "node build.js --playtest",
+    "check:build": "node build.js --check",
     "build:min": "node build.js --minify"
   },
   "engines": { "node": ">=16" },

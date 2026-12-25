@@ -39,6 +39,8 @@ function inline(html, re, replacement, label) {
 }
 
 let html = readPub('index.html');
+// Автономный файл не должен обращаться к Telegram даже при наличии сети.
+html = inline(html, /<script src="https:\/\/telegram\.org\/js\/telegram-web-app\.js"[^>]*><\/script>/i, '', 'Telegram SDK');
 const css = readPub('style.css');
 const sprites = readPub('sprites.js');
 const spritesWithImages = sprites.replace(
@@ -73,8 +75,23 @@ html = inline(
   '<script src="game.js"></script>'
 );
 
-fs.mkdirSync(OUT_DIR, { recursive: true });
-fs.writeFileSync(OUT_FILE, html, 'utf8');
-
-const kb = (Buffer.byteLength(html, 'utf8') / 1024).toFixed(1);
-console.log(`✅ dist/farm-standalone.html собран (${kb} КБ)`);
+function output(file, content) {
+  if (process.argv.includes('--check')) {
+    if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== content) {
+      throw new Error('Файл отсутствует или устарел: ' + path.relative(__dirname, file));
+    }
+  } else {
+    fs.mkdirSync(path.dirname(file), {recursive:true});
+    fs.writeFileSync(file, content, 'utf8');
+  }
+}
+output(OUT_FILE, html);
+if (process.argv.includes('--playtest')) {
+  for (let n = 1; n <= 10; n++) {
+    const id = String(n).padStart(2, '0');
+    const page = inline(html, /<html lang="ru">/, '<html lang="ru" data-trial="' + id + '">', 'html');
+    output(path.join(OUT_DIR, 'playtest', 'farm-' + id + '.html'), page);
+  }
+  console.log('Тестовые фермы 01–10 соответствуют исходникам.');
+}
+console.log('Автономная версия соответствует исходникам.');

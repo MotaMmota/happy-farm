@@ -39,6 +39,11 @@ async function test() {
       .replace("server.listen(PORT, '0.0.0.0'", "server.listen(0, '127.0.0.1'")
       .replace('const hasIndex =','process.send(server.address().port); const hasIndex =');
     fs.writeFileSync(path.join(dir,'server.js'),server);
+    // Маркер старой фермы существует до входа. Телефон больше не назначает баланс.
+    fs.mkdirSync(path.join(dir,'data'));
+    fs.writeFileSync(path.join(dir,'data','players.json'),JSON.stringify({
+      'tg-101':{name:'Test101',revision:1,state:{v:1,level:8,coins:777,ownedPlots:8,plots:[]}}
+    }));
     child = fork('server.js',[],{cwd:dir,env:{BOT_TOKEN:token},silent:true});
     child.stderr.pipe(process.stderr);
     const [port] = await once(child,'message',{signal:AbortSignal.timeout(10000)});
@@ -49,7 +54,8 @@ async function test() {
       method:'POST',headers:headers(account),body:JSON.stringify(body)
     });
     const ready = await read('A');
-    assert.ok(ready.id === 'tg-101' && !ready.demo && ready.state === null);
+    assert.ok(ready.id === 'tg-101' && !ready.demo);
+    assert.deepEqual(values(ready.state), marker);
     browser = await chromium.launch({ channel:'chrome',headless:true });
     const page = await browser.newPage({viewport:{width:360,height:740}});
     page.setDefaultTimeout(6000);
@@ -88,8 +94,8 @@ async function test() {
     const change = state => page.evaluate(state => {
       Object.assign(S,state); save(); renderAll(); return syncToServer();
     },state);
-    await enter('A',fresh);
-    await change({level:8,coins:777,ownedPlots:8});
+    const plant = idx => page.evaluate(i => { plantSeed(i,'wheat'); return syncToServer(); },idx);
+    await enter('A',marker);
     const savedA = await read('A');
     assert.deepEqual(values(savedA.state),marker);
     assert.equal((await read('B')).state,null);
@@ -117,9 +123,9 @@ async function test() {
     console.log('A 8/777/8 -> new B 1/50/2 -> A 8/777/8, HUD and server OK');
 
     await enter('B',fresh);
-    await change({level:3,coins:123,ownedPlots:4});
+    await page.evaluate(()=>{claimDaily(); return syncToServer();});
     await enter('A',marker);
-    await enter('B',[3,123,4]);
+    await enter('B',[1,110,2]);
     await enter(null,fresh);
     await change({coins:64});
     await enter('A',marker);
@@ -135,20 +141,21 @@ async function test() {
       window.fetch = (url, opts) => url === '/api/sync'
         ? Promise.reject(new TypeError('offline')) : request(url, opts);
     });
-    await change({coins:778});
+    await plant(0);
     assert.ok(JSON.parse(await local(keyA)).pendingSync);
-    await enter('B',[3,123,4]);
+    await enter('B',[1,110,2]);
     assert.deepEqual(await read('A'),savedA);
-    await enter('A',[8,778,8]);
-    assert.equal((await read('A')).state.coins,778);
+    marker[1] = 772;
+    await enter('A',marker);
+    assert.equal((await read('A')).state.coins,772);
     assert.ok(!JSON.parse(await local(keyA)).pendingSync);
-    await change({coins:777});
 
     // Другое окно опередило каждую из двух ферм. Сравниваем и обе копии конфликта.
     for (const [who,coins] of [['A',779],['B',124]]) {
-      if (who === 'B') await enter('B',[3,123,4]);
+      if (who === 'B') await enter('B',[1,110,2]);
       const current = await read(who);
-      assert.equal((await write(who,current)).status,200);
+      assert.equal((await write(who,{...current, owner:'telegram:'+current.id,
+        saveId:randomUUID().replaceAll('-',''),state:{...current.state,actions:[]}})).status,200);
       await change({coins});
       await settled();
       assert.deepEqual(await ui(),values(current.state));
@@ -186,21 +193,20 @@ async function test() {
     const response = page.waitForResponse(r => r.url().endsWith('/api/state'));
     release();
     await (await response).finished();
-    assert.deepEqual(await ui(),[3,123,4]);
+    assert.deepEqual(await ui(),[1,110,2]);
     assert.deepEqual(await read('B'),savedB);
     assert.equal(sent.length,writes);
     // Новые реквизиты в уже открытом окне: отложенная отправка А не уйдёт под Б.
     await enter('A',marker);
     await page.evaluate(next => {
-      S.coins=780; save(); window.Telegram.WebApp=next; return syncToServer();
+      plantSeed(1,'wheat'); window.Telegram.WebApp=next; return syncToServer();
     },accounts.B);
     assert.equal(await page.isVisible('#app'),false);
     assert.equal(sent.length,writes);
     assert.equal((await write('B',{...savedB,owner:'telegram:tg-101'})).status,403);
     assert.deepEqual(await read('B'),savedB);
-    await enter('B',[3,123,4]);
-    await enter('A',[8,780,8]);
-    await change({coins:777});
+    await enter('B',[1,110,2]);
+    marker[1] = 767;
     await enter('A',marker);
     for (const [k,v] of Object.entries(legacy)) assert.equal(await local(k),v);
     console.log('No network, 401, wrong mode/owner, late reply, login switch and legacy keys OK');
@@ -209,12 +215,12 @@ async function test() {
     await page.route('**/api/sync', route => route.fulfill({
       json:{ok:true,owner:'telegram:tg-202',revision:route.request().postDataJSON().revision+1}
     }),{times:1});
-    await change({coins:781});
+    await plant(2);
     assert.ok(JSON.parse(await local(keyA)).pendingSync);
-    assert.equal((await read('A')).state.coins,777);
+    assert.equal((await read('A')).state.coins,767);
     await page.evaluate(() => syncToServer());
-    assert.equal((await read('A')).state.coins,781);
-    await change({coins:777});
+    marker[1] = 762;
+    assert.equal((await read('A')).state.coins,762);
     console.log('Wrong sync acknowledgement ignored, retry OK');
 
     const beforeFile = sent.length;
@@ -249,9 +255,30 @@ async function test() {
     assert.equal(sent.length,beforeFile);
     await page.context().setOffline(false);
     await enter('A',marker);
-    await enter('B',[3,123,4]);
+    await enter('B',[1,110,2]);
     assert.deepEqual(errors,[]);
     console.log('Standalone offline, reload, return to A and B OK');
+    await enter('A',marker);
+    await page.evaluate(() => {
+      for (const gear of ['rod','line','reel']) buyGear(gear);
+      return syncToServer();
+    });
+    await page.click('[data-action=lake]');
+    await page.click('[data-action=cast]');
+    await settled();
+    const cast = (await read('A')).state.cast;
+    assert.ok(cast);
+    assert.deepEqual(await page.evaluate(()=>S.cast),cast);
+    await page.waitForSelector('#float');
+    await page.waitForFunction(()=>gauge(Date.now()).hit);
+    await page.evaluate(()=>$('strike').click());
+    await settled();
+    const result = (await read('A')).state;
+    assert.equal(result.cast,null);
+    assert.equal(await page.evaluate(k=>S.barn[k],cast.key),result.barn[cast.key]);
+    assert.match(await page.innerText('.modal'),result.barn[cast.key] ? /Улов!/ : /Ушла рыба/);
+    assert.deepEqual(errors,[]);
+    console.log('Chrome and server agree on fishing target and outcome');
   } finally {
     await browser?.close();
     if (child && child.exitCode === null) {
