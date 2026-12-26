@@ -1,4 +1,4 @@
-/* «Весёлая ферма» — сервер без зависимостей (чистый Node.js).
+/* «Весёлая ферма» — Node.js, PostgreSQL на хостинге, локальные файлы для разработки.
    Запуск: node server.js  (порт 3000, BOT_TOKEN — опционально) */
 'use strict';
 const http = require('http');
@@ -19,11 +19,11 @@ const PET_COOLDOWN_MS = 5 * 60 * 1000;
 
 if (!BOT_TOKEN) console.log('⚠️  BOT_TOKEN не задан — демо-режим (initData не проверяется).');
 
-let players = {};
-try {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (fs.existsSync(DATA_FILE)) players = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-} catch (e) { throw new Error('Не удалось прочитать сохранение: '+e.message); }
+// При сбое базы нельзя открыть пустую ферму из временной папки Render.
+const databaseUrl = process.env.DATABASE_URL?.trim();
+if (!databaseUrl && (process.env.RENDER || process.env.DATABASE_URL !== undefined)) {
+  throw new Error('Не задан DATABASE_URL. Файловые сохранения отключены.');
+}
 
 const webhookSecret = process.env.STARS_WEBHOOK_SECRET || '';
 const starsEnabled = !!BOT_TOKEN && /^[A-Za-z0-9_-]{32,256}$/.test(webhookSecret);
@@ -50,12 +50,24 @@ async function callBot(method, body) {
     request.end(JSON.stringify(body));
   });
 }
-const entitlements = require('./entitlements').ledger(DATA_DIR);
-const stars = require('./stars').createStars(DATA_DIR, starsEnabled ? callBot : null);
-
-function persist(snapshot = players) {
-  fs.writeFileSync(DATA_FILE+'.tmp',JSON.stringify(snapshot));
-  fs.renameSync(DATA_FILE+'.tmp',DATA_FILE);
+// Сначала фиксируем счёт или чек. Только потом отправляем ответ в Telegram.
+const deferBot = starsEnabled ? (method,body) => () => callBot(method,body) : null;
+function fileStorage(bots) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const players = fs.existsSync(DATA_FILE) ? JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')) : {};
+  const store = {
+    players,
+    entitlements: require('./entitlements').ledger(DATA_DIR),
+    stars: require('./stars').createStars(DATA_DIR, deferBot),
+    persist(snapshot = store.players) {
+      fs.writeFileSync(DATA_FILE+'.tmp',JSON.stringify(snapshot));
+      fs.renameSync(DATA_FILE+'.tmp',DATA_FILE);
+      store.players = snapshot;
+    }
+  };
+  for (const [id,player] of Object.entries(bots)) if (!players[id]) players[id] = player;
+  store.persist();
+  return { run: (scope, action) => action(store) };
 }
 
 const CROP_KEYS = ['wheat', 'carrot', 'tomato', 'corn', 'pumpkin', 'eggplant', 'strawberry', 'sunflower'];
@@ -112,13 +124,16 @@ const BOTS = [
   ['bot-masha', 'Маша 🍓', 3, 260, 350],
   ['bot-ded', 'Дед Матвей', 2, 90, 120]
 ];
-for (const [id, name, level, xp, coins] of BOTS) {
-  if (!players[id]) players[id] = makeBot(id, name, level, xp, coins);
-}
-persist();
+const bots = Object.fromEntries(BOTS.map(args => [args[0],makeBot(...args)]));
+const storage = databaseUrl ? require('./postgres').open(databaseUrl, bots, deferBot) : fileStorage(bots);
+storage.ready?.catch(() => {
+  console.error('PostgreSQL недоступен. Запуск остановлен, локальная ферма не создавалась.');
+  process.exit(1);
+});
 
 let lastTend = 0;
-function tendBots() {
+function tendBots(store) {
+  const {players} = store;
   const now = Date.now();
   if (now - lastTend < 60000) return;
   lastTend = now;
@@ -149,7 +164,7 @@ function tendBots() {
     });
     p.updatedAt = now;
   }
-  persist();
+  store.persist();
 }
 
 function validateInitData(initData) {
@@ -181,7 +196,7 @@ function identify(req, url) {
   return { id: 'dev-' + String(uid).slice(0, 40), name: 'Фермер', demo: true };
 }
 
-function publicFarm(id, now = Date.now()) {
+function publicFarm(players, id, now = Date.now()) {
   const p = players[id];
   if (!p) return null;
   const s = p.state;
@@ -200,7 +215,7 @@ function publicFarm(id, now = Date.now()) {
   return { id, name: p.name, level: s.level || 1, ownedPlots: s.ownedPlots, plots, animals: (s.animals || []).map(a => a.type), isBot: !!p.isBot };
 }
 const totalXp = s => (s.xp || 0) + 25 * (s.level || 1) * ((s.level || 1) - 1);
-function visibleFarm(ident, id) {
+function visibleFarm(players, ident, id) {
   return typeof id === 'string' && Object.hasOwn(players,id) &&
     (players[id].isBot || id.startsWith(ident.demo ? 'dev-' : 'tg-'));
 }
@@ -272,36 +287,37 @@ function saveAck(owner, player) {
   });
   return { ok:true, owner, revision:player.revision, saveId:player.lastSaveId, serverTime:Date.now(), watered };
 }
-function helpWater(ident, body, res) {
+function helpWater(ident, body, store) {
+  const {players,stars,entitlements} = store;
   const { targetId, plotIndex, crop, plantedAt, saveId, revision } = body;
   const owner = (ident.demo ? 'demo:' : 'telegram:') + ident.id;
-  if (body.owner !== owner) return sendJson(res, 403, { error: 'Wrong save owner' });
+  if (body.owner !== owner) return reply(403, { error: 'Wrong save owner' });
   if (typeof saveId !== 'string' || !/^[a-f0-9]{32}$/.test(saveId) ||
       typeof targetId !== 'string' || !Number.isInteger(plotIndex) || plotIndex < 0 ||
       typeof crop !== 'string' || !Number.isFinite(plantedAt)) {
-    return sendJson(res, 400, { error: 'Invalid help' });
+    return reply(400, { error: 'Invalid help' });
   }
   const me = players[ident.id];
-  if (!me) return sendJson(res, 409, { error: 'Missing farm' });
+  if (!me) return reply(409, { error: 'Missing farm' });
   const rights = entitlements.rights(ident.id);
   const paid = stars.count(ident.id);
   if ((me.state.starPlots ?? 0) !== paid || economy.missingPurchases(me.state, paid, rights)) {
-    return sendJson(res, 409, { error: 'Refresh purchases' });
+    return reply(409, { error: 'Refresh purchases' });
   }
   // Отдельный формат отличает полив от /sync с тем же номером записи.
   const digest = 'help:' + JSON.stringify([targetId, plotIndex, crop, plantedAt]);
   const confirm = player => {
     const { coins, water, counters, challenge, challengeCount } = player.state;
-    return sendJson(res, 200, { ...saveAck(owner, player), reward:5,
+    return reply(200, { ...saveAck(owner, player), reward:5,
       state:{ coins, water, counters:{water:counters.water}, challenge, challengeCount } });
   };
   if (me.lastSaveId === saveId) {
-    if (revision !== me.revision - 1 || digest !== me.saveDigest) return sendJson(res, 409, { error:'Different help' });
+    if (revision !== me.revision - 1 || digest !== me.saveDigest) return reply(409, { error:'Different help' });
     return confirm(me);
   }
-  if (revision !== (me.revision || 0)) return sendJson(res, 409, { error:'Stale save' });
-  const deny = error => sendJson(res, 200, { ok:false, owner, saveId, revision, error });
-  if (!visibleFarm(ident,targetId)) return deny('Ферма недоступна');
+  if (revision !== (me.revision || 0)) return reply(409, { error:'Stale save' });
+  const deny = error => reply(200, { ok:false, owner, saveId, revision, error });
+  if (!visibleFarm(players,ident,targetId)) return deny('Ферма недоступна');
   if (targetId === ident.id) return deny('Свою грядку полей сам 😉');
   const target = players[targetId];
   if (!target?.state) return deny('Ферма не найдена');
@@ -310,7 +326,7 @@ function helpWater(ident, body, res) {
   if (!samePlant(plot, body)) return deny('На грядке уже другая посадка');
   if (plot.wateredAt) return deny('Уже полито 💧');
   const now = Date.now();
-  if (plot.plantedAt > now || !publicFarm(targetId, now).plots[plotIndex].growing) return deny('Полив уже не нужен');
+  if (plot.plantedAt > now || !publicFarm(players,targetId, now).plots[plotIndex].growing) return deny('Полив уже не нужен');
   if (economy.missingPurchases(target.state, stars.count(targetId), entitlements.rights(targetId))) {
     return deny('Не удалось подтвердить покупки хозяина');
   }
@@ -328,14 +344,12 @@ function helpWater(ident, body, res) {
   economy.advanceChallenge(state, 'water', 1, now);
   const plots = target.state.plots.slice();
   plots[plotIndex] = { ...plot, wateredAt:now };
-  // Один синхронный обмен файла для обеих ферм. До успешного переименования
-  // живые профили не меняются, в том числе вложенные счётчики и задание.
+  // Полив и награда записываются вместе.
   const next = { ...players,
     [targetId]: { ...target, updatedAt:now, state:{ ...target.state, plots, updatedAt:now } },
     [ident.id]: { ...me, state, revision:revision + 1, lastSaveId:saveId, saveDigest:digest, updatedAt:now }
   };
-  persist(next);
-  players = next;
+  store.persist(next);
   return confirm(next[ident.id]);
 }
 
@@ -353,158 +367,172 @@ function readBody(req) {
   });
 }
 
+const reply = (code, obj) => ({code,obj});
+async function farmAction(store, p, method, ident, body) {
+  const {players,stars,entitlements} = store;
+  if (p === '/api/stars/webhook' && method === 'POST') {
+    const deliver = await stars.update(body);
+    return async () => {
+      if (deliver) await deliver();
+      return reply(200,{ok:true});
+    };
+  }
+  if (p === '/api/stars' && method === 'GET') return reply(200, stars.offer(ident.id));
+  if (p === '/api/stars/invoice' && method === 'POST') {
+    const deliver = await stars.invoice(ident.id, body.count);
+    if (!deliver) return reply(409, {link:null});
+    return async () => reply(200, {link:await deliver()});
+  }
+  if (p === '/api/state' && method === 'GET') {
+    const me = players[ident.id];
+    return reply(200, { revision:me?.revision||0, lastSaveId:me?.lastSaveId,
+      rights:entitlements.rights(ident.id), state: me ? me.state : null, id: ident.id, demo: !!ident.demo, stars: stars.offer(ident.id) });
+  }
+  if (p === '/api/sync' && method === 'POST') {
+    // Адресата определяет сервер. Клиент может только запретить запись не тому владельцу.
+    const owner = (ident.demo ? 'demo:' : 'telegram:') + ident.id;
+    if (body.owner !== undefined && body.owner !== owner) return reply(403, { error: 'Wrong save owner' });
+    const previous=players[ident.id];
+    const revision=previous?.revision||0;
+    // Старые клиенты передают только revision. Для новых повтор уже принятого
+    // снимка возвращает прежнее подтверждение, даже после перезапуска сервера.
+    const { saveId } = body;
+    if (!ident.demo && (!saveId || !body.owner || !Array.isArray(body.state?.actions) ||
+        body.state.actions.length > 256)) {
+      return reply(409,{error:'Reload current game',revision});
+    }
+    if (saveId !== undefined && (typeof saveId !== 'string' || !/^[a-f0-9]{32}$/.test(saveId))) {
+      return reply(400, { error: 'Invalid save id' });
+    }
+    const digest = saveId && crypto.createHash('sha256').update(JSON.stringify(body.state ?? null)).digest('hex');
+    if (saveId && saveId === previous?.lastSaveId) {
+      if (body.revision !== revision - 1 || digest !== previous.saveDigest) {
+        return reply(409,{error:'Different save',revision});
+      }
+      return reply(200, { ...saveAck(owner, previous), ...(!ident.demo && {confirmed:previous.state}) });
+    }
+    if (!body.state || body.revision!==revision) return reply(409,{error:'Stale save',revision});
+    const paid = stars.count(ident.id);
+    const rights = entitlements.rights(ident.id);
+    if ((body.state?.starPlots ?? 0) !== paid || economy.missingPurchases(previous?.state, paid, rights)) {
+      return reply(409, { error: 'Refresh purchases' });
+    }
+    let candidate = body.state;
+    if (!ident.demo) {
+      const now = Date.now();
+      candidate = replayFarm({
+        saved:previous?.state && JSON.parse(JSON.stringify(previous.state)),
+        paid, rights, actions:body.state.actions
+      }, {now:()=>now});
+      if (!candidate) return reply(409,{error:'Action rejected',revision});
+      // Остальные поля входящего снимка нужны только для локального восстановления.
+      candidate.music = body.state.music !== false;
+      candidate.muted = !!body.state.muted;
+      candidate.trackedGoal = body.state.trackedGoal;
+    }
+    const state = sanitizeState(candidate, ident.demo ? candidate.name : ident.name, paid, rights);
+    // Номер грядки сам по себе не отличает новый посев от прежнего.
+    state.plots.forEach((plot, i) => {
+      const old = previous?.state.plots?.[i];
+      if (old?.wateredAt && samePlant(old, plot)) plot.wateredAt = old.wateredAt;
+    });
+    // В открытой вкладке хозяина ещё нет отметок, оставленных гостем.
+    // При изменении состава не переносим их между животными по догадке.
+    const herd = previous?.state.animals;
+    if (herd?.length === state.animals.length &&
+        (previous.state.counters?.animalsBought || 0) === state.counters.animalsBought &&
+        herd.every((a, i) => a.type === state.animals[i].type)) {
+      state.animals.forEach((a, i) => {
+        const last = herd[i].lastPetAt;
+        if (last > a.lastPetAt && Date.now() - last < PET_COOLDOWN_MS) a.lastPetAt = last;
+      });
+    }
+    players[ident.id] = { revision:revision+1, lastSaveId:saveId, saveDigest:digest,
+      name: state.name, state, updatedAt: Date.now(), isBot: false };
+    try { store.persist(); } catch (error) {
+      if (previous) players[ident.id]=previous; else delete players[ident.id];
+      throw error;
+    }
+    return reply(200, { ...saveAck(owner, players[ident.id]), ...(!ident.demo && {confirmed:state}) });
+  }
+  if (p === '/api/leaderboard' && method === 'GET') {
+    tendBots(store);
+    // Демо-фермы и Telegram видят только свою группу. Боты по-прежнему в зачёте.
+    const prefix = ident.demo ? 'dev-' : 'tg-';
+    const rows = Object.entries(players)
+      .filter(([id, pl]) => pl.isBot || id.startsWith(prefix))
+      .map(([id, pl]) => ({
+        id, name: pl.name, level: pl.state.level || 1, xp: totalXp(pl.state), coins: pl.state.coins || 0,
+        isBot: !!pl.isBot, me: id === ident.id
+      }));
+    // При равном опыте стабильная сортировка сохраняет порядок записей в players.
+    rows.sort((a, b) => b.xp - a.xp);
+    rows.forEach((row, i) => { row.rank = i + 1; });
+    const leaderboard = rows.filter(row => row.rank <= 10 || row.me);
+    return reply(200, { leaderboard, demo: !!ident.demo });
+  }
+  if (p.startsWith('/api/farm/') && method === 'GET') {
+    const id = decodeURIComponent(p.slice('/api/farm/'.length));
+    if (!visibleFarm(players,ident,id)) return reply(404,{error:'not found'});
+    tendBots(store);
+    const farm = publicFarm(players,id);
+    if (!farm) return reply(404, { error: 'not found' });
+    return reply(200, farm);
+  }
+  if (p === '/api/help' && method === 'POST') {
+    return helpWater(ident, body, store);
+  }
+  if (p === '/api/pet' && method === 'POST') {
+    if (!visibleFarm(players,ident,body.targetId)) return reply(404,{error:'not found'});
+    const target = players[body.targetId];
+    if (!target) return reply(200, { result: 'error', error: 'Ферма не найдена' });
+    const animals = target.state.animals || [];
+    const animal = Number.isInteger(body.animalIndex) && animals[body.animalIndex];
+    if (!animal) return reply(200, { result: 'error', error: 'Животное не найдено' });
+    const now = Date.now();
+    if (animal.lastPetAt && now - animal.lastPetAt < PET_COOLDOWN_MS) {
+      return reply(200, { result: 'cooldown' });
+    }
+    animals[body.animalIndex] = { ...animal, lastPetAt: now };
+    try { store.persist(); } catch (error) {
+      animals[body.animalIndex] = animal;
+      throw error;
+    }
+    return reply(200, { result: 'happy', type: animal.type });
+  }
+  return reply(404, { error: 'unknown endpoint' });
+}
+
+async function serveApi(req, res, url) {
+  const p = url.pathname;
+  const webhook = p === '/api/stars/webhook' && req.method === 'POST';
+  if (webhook && (!starsEnabled || req.headers['x-telegram-bot-api-secret-token'] !== webhookSecret))
+    return sendJson(res, 403, {error:'Forbidden'});
+  const ident = webhook ? null : identify(req,url);
+  if (!webhook && (!ident || (p.startsWith('/api/stars') && ident.demo)))
+    return sendJson(res, 401, {error:'Telegram required'});
+  const body = req.method === 'POST' ? await readBody(req) : {};
+  const user = webhook ? (body.pre_checkout_query || body.message)?.from?.id : null;
+  const owner = webhook ? (user ? 'tg-'+user : null) : ident.id;
+  const target = p.startsWith('/api/farm/') ? decodeURIComponent(p.slice('/api/farm/'.length))
+    : p === '/api/help' || p === '/api/pet' ? body.targetId : null;
+  const scope = {
+    ids:[owner,target].filter(id => typeof id === 'string'),
+    leaderboard:p === '/api/leaderboard' ? (ident.demo ? 'dev-' : 'tg-') : null,
+    bots:p === '/api/leaderboard' || p.startsWith('/api/farm/'),
+    write:req.method === 'POST'
+  };
+  const result = await storage.run(scope, store => farmAction(store,p,req.method,ident,body));
+  const {code,obj} = typeof result === 'function' ? await result() : result;
+  return sendJson(res,code,obj);
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
   try {
-    if (p === '/api/stars/webhook' && req.method === 'POST') {
-      if (!starsEnabled || req.headers['x-telegram-bot-api-secret-token'] !== webhookSecret)
-        return sendJson(res, 403, { error: 'Forbidden' });
-      await stars.update(await readBody(req));
-      return sendJson(res, 200, { ok: true });
-    }
-    if (p === '/api/stars' || p === '/api/stars/invoice') {
-      const ident = validateInitData(req.headers['x-telegram-init-data']);
-      if (!ident) return sendJson(res, 401, { error: 'Telegram required' });
-      if (p === '/api/stars' && req.method === 'GET') return sendJson(res, 200, stars.offer(ident.id));
-      if (p === '/api/stars/invoice' && req.method === 'POST') {
-        const body = await readBody(req);
-        const link = await stars.invoice(ident.id, body.count);
-        return sendJson(res, link ? 200 : 409, { link });
-      }
-    }
-    if (p === '/api/state' && req.method === 'GET') {
-      const ident = identify(req, url);
-      if (!ident) return sendJson(res, 401, { error: 'bad initData' });
-      const me = players[ident.id];
-      return sendJson(res, 200, { revision:me?.revision||0, lastSaveId:me?.lastSaveId,
-        rights:entitlements.rights(ident.id), state: me ? me.state : null, id: ident.id, demo: !!ident.demo, stars: stars.offer(ident.id) });
-    }
-    if (p === '/api/sync' && req.method === 'POST') {
-      const ident = identify(req, url);
-      if (!ident) return sendJson(res, 401, { error: 'bad initData' });
-      const body = await readBody(req);
-      // Адресата определяет сервер. Клиент может только запретить запись не тому владельцу.
-      const owner = (ident.demo ? 'demo:' : 'telegram:') + ident.id;
-      if (body.owner !== undefined && body.owner !== owner) return sendJson(res, 403, { error: 'Wrong save owner' });
-      const previous=players[ident.id];
-      const revision=previous?.revision||0;
-      // Старые клиенты передают только revision. Для новых повтор уже принятого
-      // снимка возвращает прежнее подтверждение, даже после перезапуска сервера.
-      const { saveId } = body;
-      if (!ident.demo && (!saveId || !body.owner || !Array.isArray(body.state?.actions) ||
-          body.state.actions.length > 256)) {
-        return sendJson(res,409,{error:'Reload current game',revision});
-      }
-      if (saveId !== undefined && (typeof saveId !== 'string' || !/^[a-f0-9]{32}$/.test(saveId))) {
-        return sendJson(res, 400, { error: 'Invalid save id' });
-      }
-      const digest = saveId && crypto.createHash('sha256').update(JSON.stringify(body.state ?? null)).digest('hex');
-      if (saveId && saveId === previous?.lastSaveId) {
-        if (body.revision !== revision - 1 || digest !== previous.saveDigest) {
-          return sendJson(res,409,{error:'Different save',revision});
-        }
-        return sendJson(res, 200, { ...saveAck(owner, previous), ...(!ident.demo && {confirmed:previous.state}) });
-      }
-      if (!body.state || body.revision!==revision) return sendJson(res,409,{error:'Stale save',revision});
-      const paid = stars.count(ident.id);
-      const rights = entitlements.rights(ident.id);
-      if ((body.state?.starPlots ?? 0) !== paid || economy.missingPurchases(previous?.state, paid, rights)) {
-        return sendJson(res, 409, { error: 'Refresh purchases' });
-      }
-      let candidate = body.state;
-      if (!ident.demo) {
-        const now = Date.now();
-        candidate = replayFarm({
-          saved:previous?.state && JSON.parse(JSON.stringify(previous.state)),
-          paid, rights, actions:body.state.actions
-        }, {now:()=>now});
-        if (!candidate) return sendJson(res,409,{error:'Action rejected',revision});
-        // Остальные поля входящего снимка нужны только для локального восстановления.
-        candidate.music = body.state.music !== false;
-        candidate.muted = !!body.state.muted;
-        candidate.trackedGoal = body.state.trackedGoal;
-      }
-      const state = sanitizeState(candidate, ident.demo ? candidate.name : ident.name, paid, rights);
-      // Номер грядки сам по себе не отличает новый посев от прежнего.
-      state.plots.forEach((plot, i) => {
-        const old = previous?.state.plots?.[i];
-        if (old?.wateredAt && samePlant(old, plot)) plot.wateredAt = old.wateredAt;
-      });
-      // В открытой вкладке хозяина ещё нет отметок, оставленных гостем.
-      // При изменении состава не переносим их между животными по догадке.
-      const herd = previous?.state.animals;
-      if (herd?.length === state.animals.length &&
-          (previous.state.counters?.animalsBought || 0) === state.counters.animalsBought &&
-          herd.every((a, i) => a.type === state.animals[i].type)) {
-        state.animals.forEach((a, i) => {
-          const last = herd[i].lastPetAt;
-          if (last > a.lastPetAt && Date.now() - last < PET_COOLDOWN_MS) a.lastPetAt = last;
-        });
-      }
-      players[ident.id] = { revision:revision+1, lastSaveId:saveId, saveDigest:digest,
-        name: state.name, state, updatedAt: Date.now(), isBot: false };
-      try { persist(); } catch (error) {
-        if (previous) players[ident.id]=previous; else delete players[ident.id];
-        throw error;
-      }
-      return sendJson(res, 200, { ...saveAck(owner, players[ident.id]), ...(!ident.demo && {confirmed:state}) });
-    }
-    if (p === '/api/leaderboard' && req.method === 'GET') {
-      const ident = identify(req, url);
-      if (!ident) return sendJson(res, 401, { error: 'bad initData' });
-      tendBots();
-      // Демо-фермы и Telegram видят только свою группу. Боты по-прежнему в зачёте.
-      const prefix = ident.demo ? 'dev-' : 'tg-';
-      const rows = Object.entries(players)
-        .filter(([id, pl]) => pl.isBot || id.startsWith(prefix))
-        .map(([id, pl]) => ({
-          id, name: pl.name, level: pl.state.level || 1, xp: totalXp(pl.state), coins: pl.state.coins || 0,
-          isBot: !!pl.isBot, me: id === ident.id
-        }));
-      // При равном опыте стабильная сортировка сохраняет порядок записей в players.
-      rows.sort((a, b) => b.xp - a.xp);
-      rows.forEach((row, i) => { row.rank = i + 1; });
-      const leaderboard = rows.filter(row => row.rank <= 10 || row.me);
-      return sendJson(res, 200, { leaderboard, demo: !!ident.demo });
-    }
-    if (p.startsWith('/api/farm/') && req.method === 'GET') {
-      const ident = identify(req,url);
-      if (!ident) return sendJson(res,401,{error:'bad initData'});
-      const id = decodeURIComponent(p.slice('/api/farm/'.length));
-      if (!visibleFarm(ident,id)) return sendJson(res,404,{error:'not found'});
-      tendBots();
-      const farm = publicFarm(id);
-      if (!farm) return sendJson(res, 404, { error: 'not found' });
-      return sendJson(res, 200, farm);
-    }
-    if (p === '/api/help' && req.method === 'POST') {
-      const ident = identify(req, url);
-      if (!ident) return sendJson(res, 401, { error: 'bad initData' });
-      return helpWater(ident, await readBody(req), res);
-    }
-    if (p === '/api/pet' && req.method === 'POST') {
-      const ident = identify(req, url);
-      if (!ident) return sendJson(res, 401, { error: 'bad initData' });
-      const body = await readBody(req);
-      if (!visibleFarm(ident,body.targetId)) return sendJson(res,404,{error:'not found'});
-      const target = players[body.targetId];
-      if (!target) return sendJson(res, 200, { result: 'error', error: 'Ферма не найдена' });
-      const animals = target.state.animals || [];
-      const animal = Number.isInteger(body.animalIndex) && animals[body.animalIndex];
-      if (!animal) return sendJson(res, 200, { result: 'error', error: 'Животное не найдено' });
-      const now = Date.now();
-      if (animal.lastPetAt && now - animal.lastPetAt < PET_COOLDOWN_MS) {
-        return sendJson(res, 200, { result: 'cooldown' });
-      }
-      animals[body.animalIndex] = { ...animal, lastPetAt: now };
-      try { persist(); } catch (error) {
-        animals[body.animalIndex] = animal;
-        throw error;
-      }
-      return sendJson(res, 200, { result: 'happy', type: animal.type });
-    }
-    if (p.startsWith('/api/')) return sendJson(res, 404, { error: 'unknown endpoint' });
+    if (storage.ready) await storage.ready;
+    if (p.startsWith('/api/')) return await serveApi(req,res,url);
 
     let rel;
     try { rel = decodeURIComponent(p === '/' ? '/index.html' : p); } catch (e) { rel = '/index.html'; }
@@ -534,8 +562,8 @@ const server = http.createServer(async (req, res) => {
     stream.on('error', err => { console.error('stream:', err.message); res.end(); });
     stream.pipe(res);
   } catch (e) {
-    console.error(e.message);
-    sendJson(res, 500, { error: 'server error' });
+    console.error(databaseUrl ? 'Request failed: '+(e.code || 'server error') : e.message);
+    sendJson(res, databaseUrl ? 503 : 500, { error: 'server error' });
   }
 });
 server.listen(PORT, '0.0.0.0', () => {

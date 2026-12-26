@@ -3,3 +3,5 @@ data/
 dist/
 tools/sheet.png
 *.log
+.env
+.env.*

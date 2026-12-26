@@ -2,18 +2,19 @@
 // Not exposed by HTTP. Only the isolated demo/test harness supplies synthetic messages.
 const fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
 const {priceFor}=require('./public/premium');
+function rightsFor(records,id) {
+  const owned={};
+  for (const r of records) if (r.id===id) {
+    owned[r.key]=true;
+    if (r.key==='peach') owned.seed=r.seed;
+  }
+  return owned;
+}
 function ledger(directory) {
   const file=path.join(directory,'entitlements.json');
   let records=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):[];
   const pending=new Map();
-  function rights(id) {
-    const owned={};
-    for (const r of records) if (r.id===id) {
-      owned[r.key]=true;
-      if (r.key==='peach') owned.seed=r.seed;
-    }
-    return owned;
-  }
+  const rights=id=>rightsFor(records,id);
   function prepare(id,key) {
     const amount=priceFor(key,rights(id));
     if (!amount) return null;
@@ -36,4 +37,4 @@ function ledger(directory) {
   }
   return {prepare,confirm,rights};
 }
-module.exports={ledger};
+module.exports={ledger,rightsFor};

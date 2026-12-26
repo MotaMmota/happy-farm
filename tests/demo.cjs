@@ -27,7 +27,7 @@ async function demo(premium=false){
     .replace('const hasIndex =','process.send(server.address().port); const hasIndex =');
   if(premium)source=source.replace("const uid = url.searchParams", "if (!url.searchParams.has('uid')) return {id:'tg-17',name:'Демо',demo:true};\n  const uid = url.searchParams");
   fs.writeFileSync(path.join(dir,'server.js'),source);
-  const child=fork('server.js',[],{cwd:dir,env:{...process.env,BOT_TOKEN:'',STARS_WEBHOOK_SECRET:''},silent:true});
+  const child=fork('server.js',[],{cwd:dir,env:{BOT_TOKEN:'',STARS_WEBHOOK_SECRET:''},silent:true});
   child.stderr.pipe(process.stderr);
   const port=await new Promise((resolve,reject)=>{
     child.once('message',resolve); child.once('exit',()=>reject(Error('server stopped')));

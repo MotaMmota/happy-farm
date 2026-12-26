@@ -5,15 +5,20 @@ const crypto = require('node:crypto');
 
 const PRICE = 25, LIMIT = 3;
 
-// One server process. Keep receipts outside the player-controlled save.
+// File adapter for local runs. Hosted receipts use a database transaction.
 function createStars(directory, callBot) {
   const file = path.join(directory, 'stars.json');
-  let ledger = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
-  function commit(id, record) {
+  const ledger = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  return useLedger(ledger, callBot, (id, record) => {
     const next = { ...ledger, [id]: record };
     fs.writeFileSync(file + '.tmp', JSON.stringify(next), { mode: 0o600, flush: true });
     fs.renameSync(file + '.tmp', file);
-    ledger = next;
+  });
+}
+function useLedger(ledger, callBot, saveRecord) {
+  function commit(id, record) {
+    saveRecord(id, record);
+    ledger[id] = record;
   }
   const count = id => ledger[id]?.receipts.length || 0;
   function offer(id) {
@@ -62,4 +67,4 @@ function createStars(directory, callBot) {
   }
   return { offer, invoice, update, count };
 }
-module.exports = { createStars };
+module.exports = { createStars, useLedger };

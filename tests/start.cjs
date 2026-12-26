@@ -16,7 +16,7 @@ async function test() {
   fs.copyFileSync('stars.js', path.join(tmp, 'stars.js'));
   fs.cpSync('public', path.join(tmp, 'public'), { recursive: true });
   const child = spawn(process.execPath, ['server.js'], {
-    cwd: tmp, env: { ...process.env, BOT_TOKEN: '' }, stdio: ['ignore', 'ignore', 'inherit', 'ipc']
+    cwd: tmp, env: { BOT_TOKEN: '' }, stdio: ['ignore', 'ignore', 'inherit', 'ipc']
   });
   let browser;
   try {
