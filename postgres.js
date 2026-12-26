@@ -11,6 +11,16 @@ const schema = `
     profile jsonb CHECK (jsonb_typeof(profile) = 'object'),
     stars jsonb CHECK (jsonb_typeof(stars) = 'object'),
     grants jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(grants) = 'array')
+  );
+  CREATE TABLE IF NOT EXISTS happy_farm_recovery (
+    account_id text PRIMARY KEY,
+    ticket text NOT NULL UNIQUE,
+    source_revision bigint NOT NULL,
+    source_time bigint NOT NULL,
+    fingerprint text NOT NULL,
+    candidate jsonb NOT NULL,
+    submitted_at timestamptz NOT NULL DEFAULT now(),
+    restored_at timestamptz
   )`;
 const saveProfile = `
   INSERT INTO happy_farm_accounts (account_id, profile) VALUES ($1,$2)
@@ -81,6 +91,21 @@ function open(address, bots, deferBot) {
       let snapshot;
       const store = {
         players,
+        // Заявка не меняет ферму, рейтинг или чеки. Через API её нельзя одобрить.
+        async requestRecovery(id, ticket, revision, time, fingerprint, candidate) {
+          if (!write || keys.length !== 1 || keys[0] !== id || !/^tg-\d+$/.test(id)) return null;
+          const result = await db.query(`
+            INSERT INTO happy_farm_recovery (account_id,ticket,source_revision,source_time,fingerprint,candidate)
+            SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS
+              (SELECT 1 FROM happy_farm_accounts WHERE account_id=$1)
+            ON CONFLICT (account_id) DO NOTHING RETURNING ticket`,
+            [id,ticket,revision,time,fingerprint,candidate]);
+          if (result.rowCount) return result.rows[0].ticket;
+          const old = await db.query(`
+            SELECT ticket FROM happy_farm_recovery
+            WHERE account_id=$1 AND fingerprint=$2 AND restored_at IS NULL`,[id,fingerprint]);
+          return old.rows[0]?.ticket;
+        },
         stars:useLedger(receipts,deferBot,(id,record)=>changed.set(id,record)),
         entitlements:{rights:id=>rightsFor(grants[id] || [],id)},
         persist(next=players) { snapshot = next; }

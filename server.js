@@ -368,8 +368,43 @@ function readBody(req) {
 }
 
 const reply = (code, obj) => ({code,obj});
+function canRequestRecovery(store, ident) {
+  return !!store.requestRecovery && !ident.demo && /^tg-\d+$/.test(ident.id) &&
+    Date.now() < Date.parse(process.env.FARM_RECOVERY_UNTIL || '') &&
+    !store.players[ident.id] && !store.stars.count(ident.id) &&
+    !Object.keys(store.entitlements.rights(ident.id)).length;
+}
+
+async function requestRecovery(store, ident, body) {
+  if (!canRequestRecovery(store,ident) || body.owner !== 'telegram:'+ident.id)
+    return reply(403,{error:'Recovery unavailable'});
+  const s = body.state;
+  const valid = n => Number.isSafeInteger(n) && n >= 0 && n <= 1e9;
+  if (!s || s.v !== 1 || !valid(s.revision) || !s.revision ||
+      !Number.isSafeInteger(s.updatedAt) || s.updatedAt <= 0 || s.updatedAt > Date.now()+60000 ||
+      !valid(s.level) || !s.level || !valid(s.xp) || s.xp >= s.level*50 || !valid(s.coins) ||
+      !valid(s.ownedPlots) || s.ownedPlots<2 || s.ownedPlots>FIELD_SIZE ||
+      !Array.isArray(s.plots) || !Array.isArray(s.animals) || !s.barn || !s.counters ||
+      !s.water || !s.upgrades || s.pendingHelp || s.starPlots || economy.missingPurchases(s,0,{}) ||
+      (s.pendingSync && !/^[a-f0-9]{32}$/.test(s.saveId)) ||
+      Buffer.byteLength(JSON.stringify(s)) > 65536) return reply(422,{error:'Review local copy'});
+  const state = sanitizeState(s,ident.name);
+  if (state.animals.length !== s.animals.length || state.plots.length !== s.plots.length ||
+      s.plots.some((p,i)=>p && p.crop!==state.plots[i]?.crop) ||
+      Object.entries(s.barn).some(([k,n])=>n && state.barn[k]!==n) ||
+      state.water.n!==s.water.n) return reply(422,{error:'Review inventory'});
+  const fingerprint = crypto.createHash('sha256').update(JSON.stringify(s)).digest('hex');
+  // Черновик уже содержит результат действий. Не выполнять их второй раз.
+  const candidate = {state, name:state.name, isBot:false, revision:s.revision+1, updatedAt:Date.now(),
+    ...(s.pendingSync && {lastSaveId:s.saveId,saveDigest:fingerprint})};
+  const ticket = await store.requestRecovery(ident.id, String(crypto.randomInt(1000000000,10000000000)),
+    s.revision, s.updatedAt, fingerprint, candidate);
+  return ticket ? reply(200,{owner:body.owner,ticket}) : reply(409,{error:'Already submitted or occupied'});
+}
+
 async function farmAction(store, p, method, ident, body) {
   const {players,stars,entitlements} = store;
+  if (p === '/api/recovery' && method === 'POST') return requestRecovery(store,ident,body);
   if (p === '/api/stars/webhook' && method === 'POST') {
     const deliver = await stars.update(body);
     return async () => {
@@ -386,6 +421,7 @@ async function farmAction(store, p, method, ident, body) {
   if (p === '/api/state' && method === 'GET') {
     const me = players[ident.id];
     return reply(200, { revision:me?.revision||0, lastSaveId:me?.lastSaveId,
+      ...(canRequestRecovery(store,ident) && {recovery:true}),
       rights:entitlements.rights(ident.id), state: me ? me.state : null, id: ident.id, demo: !!ident.demo, stars: stars.offer(ident.id) });
   }
   if (p === '/api/sync' && method === 'POST') {

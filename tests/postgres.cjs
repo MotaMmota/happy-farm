@@ -17,8 +17,10 @@ const admin=new Client({connectionString:address.href});
 const token=randomUUID();
 const dir=fs.mkdtempSync(path.join(__dirname,'pg-test-'));
 let base,child,client,store;
-async function start(url) {
-  child=fork('server.js',[],{cwd:dir,env:{BOT_TOKEN:token,DATABASE_URL:url,RENDER:'true'},silent:true});
+async function start(url, recovery=false) {
+  const env={BOT_TOKEN:token,DATABASE_URL:url,RENDER:'true'};
+  if(recovery) env.FARM_RECOVERY_UNTIL=new Date(Date.now()+3600000).toISOString();
+  child=fork('server.js',[],{cwd:dir,env,silent:true});
   child.stderr.pipe(process.stderr);
   const event=await Promise.race([
     once(child,'message').then(([port])=>port),
@@ -49,6 +51,64 @@ async function request(id,route,body) {
 }
 const uid=()=>randomUUID().replaceAll('-','');
 const cmd=(id,revision,...actions)=>({revision,owner:'telegram:tg-'+id,saveId:uid(),state:{v:1,actions}});
+async function checkRecovery(state) {
+  const sql=fs.readFileSync(path.join(__dirname,'restore-approved.sql'),'utf8');
+  const copy={...state,revision:33,coins:127,level:3};
+  const data={owner:'telegram:tg-7',state:copy};
+  assert.equal((await request(7,'recovery',data)).status,403);
+  await stop();await start(address.href,true);
+  assert.equal((await request(7,'state')).recovery,true);
+  assert.equal((await request(8,'recovery',data)).status,403);
+  assert.equal((await request(1,'recovery',{...data,owner:'telegram:tg-1'})).status,403);
+  const demo=await fetch(base+'recovery',{method:'POST',body:JSON.stringify(data)});
+  assert.equal(demo.status,403);
+  for(const change of [{starPlots:1},{pendingHelp:{}},{animals:[{type:'unknown'}]}])
+    assert.equal((await request(7,'recovery',{...data,state:{...copy,...change}})).status,422);
+  const staged=await request(7,'recovery',data);
+  assert.match(staged.ticket,/^\d{10}$/);
+  assert.equal((await request(7,'state')).state,null);
+  assert.equal((await request(7,'recovery',data)).ticket,staged.ticket);
+  assert.equal((await request(7,'recovery',{...data,state:{...copy,coins:12}})).status,409);
+  assert.equal((await client.query(sql,['invalid'])).rowCount,0);
+  assert.equal((await client.query(sql,[staged.ticket])).rowCount,1);
+  assert.equal((await client.query(sql,[staged.ticket])).rowCount,0);
+  assert.equal((await request(7,'recovery',data)).status,403);
+  const other=await request(8,'recovery',{...data,owner:'telegram:tg-8'});
+  assert.equal((await request(8,'sync',cmd(8,0))).status,200);
+  assert.equal((await client.query(sql,[other.ticket])).rowCount,0);
+  assert.equal((await request(8,'state')).state.coins,50);
+  await stop();await start(address.href,true);
+  const saved=await request(7,'state');
+  assert.equal(saved.revision,34);
+  assert.equal(saved.state.coins,127);
+  assert.deepEqual(saved.state.plots,state.plots);
+  assert.equal((await request(7,'sync',cmd(7,34,['daily']))).revision,35);
+  console.log('OK: recovery approval once, no demo, no billing, existing farm protected, next save OK');
+  if(!process.argv.includes('--browser')) return;
+  const browser=await require('playwright-core').chromium.launch({channel:'chrome',headless:true});
+  try {
+    const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(6000);
+    await page.route('**/*',r=>r.request().url().startsWith(base.slice(0,-4))?r.continue():r.abort());
+    await page.addInitScript(({initData,copy})=>{
+      window.Telegram={WebApp:{initData,initDataUnsafe:{user:{id:9,first_name:'Test9'}}}};
+      localStorage.setItem('happyfarm_v1:telegram:tg-9',JSON.stringify(copy));
+    },{initData:login(9),copy});
+    await page.goto(base.slice(0,-4));
+    await page.getByText('Передать копию').tap();
+    await page.waitForFunction(()=>document.querySelector('#save-status').innerText.includes('Номер заявки'));
+    const ticket=(await page.innerText('#save-status')).match(/\d{10}/)[0];
+    assert.equal((await request(9,'state')).state,null);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('happyfarm_v1:telegram:tg-9')).revision),33);
+    assert.equal((await client.query(sql,[ticket])).rowCount,1);
+    await page.getByText('Проверить снова').tap();
+    await page.waitForFunction(()=>!checkingServer && S.revision===34);
+    assert.equal(await page.innerText('#hud-coins'),'127');
+    await page.evaluate(()=>{plantSeed(1,'wheat');return syncToServer()});
+    assert.equal((await request(9,'state')).state.coins,122);
+    console.log('OK: mobile browser, copy retained, approval, re-entry and planting');
+  } finally {await browser.close();}
+}
 async function test() {
   await admin.connect();
   let created=false;
@@ -122,6 +182,7 @@ async function test() {
     await client.query('ALTER TABLE inaccessible RENAME TO happy_farm_accounts');
     assert.equal((await request(2,'state')).state.coins,55);
     console.log('OK: isolated rights, duplicate receipt, database unavailable, no file fallback');
+    await checkRecovery({...one.state,plots:[plot,...Array(23).fill(null)]});
   } finally {
     await stop();
     await store?.close();

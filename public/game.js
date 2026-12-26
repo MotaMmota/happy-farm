@@ -464,6 +464,48 @@ function pendingCopies(cached) {
   }
   return [...copies.values()];
 }
+
+// Только копия из ключа подтверждённого Telegram-аккаунта. Общие старые
+// сохранения, демо и платные права сюда не переносятся.
+function offerRecovery(data, local, request) {
+  if (!inTelegram || !data.recovery || data.state || data.revision !== 0 || !scope) return;
+  const owner = scope;
+  const copy = local.filter(s=>s?.v===1 && s.revision>0)
+    .sort((a,b)=>b.revision-a.revision || b.updatedAt-a.updatedAt)[0];
+  if (!copy || copy.pendingHelp || missingPurchases(copy,0,{})) return;
+  const detail = 'Уровень '+copy.level+' · '+copy.coins+' монет · '+copy.ownedPlots+' грядок';
+  const active = () => request===loadNumber && currentSession() && scope===owner;
+  const check = () => loadFromServer();
+  function preview() {
+    saveNotice('На телефоне есть копия от '+new Date(copy.updatedAt).toLocaleString('ru-RU')+
+      '. '+detail+'. На сервере фермы нет. Отправь копию для проверки. Она останется на телефоне.',
+      'Передать копию', submit);
+    const retry = document.createElement('button');
+    retry.className = 'btn small plain';
+    retry.textContent = 'Проверить снова';
+    retry.onclick = () => { if (active()) check(); };
+    $('save-status').appendChild(retry);
+  }
+  async function submit() {
+    if (!active()) return;
+    saveNotice('Сохраняем копию для проверки…');
+    try {
+      const result = await wakeFetch('/api/recovery', {method:'POST', headers:apiHeaders(),
+        body:JSON.stringify({owner,state:copy})});
+      if (!active()) return;
+      if (result.owner!==owner || !/^\d{10}$/.test(result.ticket)) throw new Error('Invalid ticket');
+      saveNotice('Копия сохранена. Номер заявки '+result.ticket+'. '+detail+
+        '. После подтверждения нажми «Проверить снова». Не очищай данные игры.',
+        'Проверить снова', check);
+    } catch (e) {
+      if (!active()) return;
+      const issue = e.status===422 ? 'Проверь состав копии.' :
+        e.status===409 ? 'На сервере уже есть запись.' : 'Сервер не подтвердил передачу.';
+      saveNotice(issue+' Копия осталась на телефоне. Не очищай данные игры.', 'Проверить снова', check);
+    }
+  }
+  preview();
+}
 async function loadFromServer(conflict = false) {
   if (standalone || !currentSession()) return;
   if (syncing && !conflict) return syncing;
@@ -504,6 +546,7 @@ async function loadFromServer(conflict = false) {
       const reason = older ? 'На устройстве есть более новая версия фермы.' : 'Сервер не подтвердил все покупки.';
       saveNotice(reason + ' Игра приостановлена. Не очищай данные игры.',
         'Проверить снова', () => loadFromServer(conflict));
+      if (older) offerRecovery(data,local,request);
       return;
     }
     starOffer = data.stars || starOffer;
