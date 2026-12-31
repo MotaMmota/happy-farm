@@ -182,7 +182,7 @@ const FISHING = {
   rod:{name:'Удочка', prices:[130,650,1600], effect:'открывает крупную рыбу, замедляет бегунок'},
   line:{name:'Леска', prices:[45,420], effect:'прочная нужна для карпа и щуки, не рвётся'},
   reel:{name:'Катушка', prices:[85,500,1250], effect:'расширяет цель'},
-  rodSlow:0.1, reelWidth:0.035
+  rodSlow:0.1, reelWidth:0.035, zoneScale:0.9
 };
 const FISH = {
   crucian: {name:'Карась', weight:36, rod:1,line:1,reel:1,sell:21, speed:0.72,width:0.31},
@@ -210,10 +210,22 @@ function restoreEconomy(raw) {
     }
   }
   const garden = {};
-  for (const k of Object.keys(TREES)) {
+  const species = Object.keys(TREES);
+  const gardenSlots = Array(species.length).fill(null);
+  for (const k of species) {
     const t = raw.garden?.[k];
     if (t && [t.cycle,t.start,t.end,t.qty].every(n=>Number.isSafeInteger(n)&&n>0))
       garden[k] = {cycle:t.cycle,start:t.start,end:t.end,qty:t.qty};
+  }
+  // Сначала сохраняем выбранные места. Старым деревьям без места
+  // отдаём свободные участки в порядке каталога, не трогая циклы.
+  for (const i of gardenSlots.keys()) {
+    const key = raw.gardenSlots?.[i];
+    if (typeof key === 'string' && Object.hasOwn(garden,key) && !gardenSlots.includes(key))
+      gardenSlots[i] = key;
+  }
+  for (const k of Object.keys(garden)) {
+    if (!gardenSlots.includes(k)) gardenSlots[gardenSlots.indexOf(null)] = k;
   }
   const gardenStep = Number.isInteger(raw.gardenStep) ? Math.min(GARDEN_GOALS.length, Math.max(0,raw.gardenStep)) : 0;
   const gear = {};
@@ -223,7 +235,7 @@ function restoreEconomy(raw) {
     ? {key:f.key,start:f.start,center:Number(f.center)} : null;
   const castAfter = Number.isSafeInteger(raw.castAfter)?raw.castAfter:0;
   const helper = {on:raw.helper?.on===true, next:Number.isSafeInteger(raw.helper?.next)?raw.helper.next:0};
-  return {mill,sunStep,donated,helper,gear,cast,castAfter,jobs, garden, gardenStep, madeFruit:raw.madeFruit===true};
+  return {mill,sunStep,donated,helper,gear,cast,castAfter,jobs, garden, gardenSlots, gardenStep, madeFruit:raw.madeFruit===true};
 }
 
 if (typeof module !== 'undefined') module.exports = {PRESS, MILL_LEVELS, SUN_GOALS, batchItems, FISHING, FISH, GARDEN_GOALS, WATER, TREES, fruitCycle, CROPS, ANIMALS, ITEMS, UPGRADES, RECIPES, restoreEconomy, missingPurchases, refillWater, advanceChallenge};

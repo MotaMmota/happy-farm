@@ -98,19 +98,27 @@ async function check(){
   fs.writeFileSync(file,JSON.stringify(players));
   await start();
   const {PRESS,FISH}=require('../public/economy');
-  const built=await request('sync',cmd(8,['tree','apple'],['garden',0],['mill',0],
+  await request('sync',cmd(8,['tree','pear',6]),409);
+  await request('sync',cmd(8,['tree','apple',2],['tree','pear',2]),409);
+  const built=await request('sync',cmd(8,['tree','apple'],['tree','pear',5],['garden',0],['mill',0],
     ['donate',0],['craft','kernels',PRESS],['gear','rod'],['gear','line'],['gear','reel'],['cast']));
   assert.equal(built.confirmed.barn.sunflower,0);
   assert.equal(built.confirmed.sunStep,1);
   assert.equal(built.confirmed.gardenStep,1);
+  assert.deepEqual(built.confirmed.gardenSlots,['apple',null,null,null,null,'pear']);
   const {key,start:begin,center}=built.confirmed.cast;
   await request('sync',cmd(9,['strike']),409);
-  now=begin+Math.round(center*1000/FISH[key].speed);
-  const strike=cmd(9,['strike']);
+  const frame=begin+Math.round(center*1000/FISH[key].speed);
+  now=frame+400;
+  for(const time of [begin-1,now+1,frame+0.5,null,String(frame)]) {
+    await request('sync',cmd(9,['strike',time]),409);
+  }
+  const strike=cmd(9,['strike',frame]);
   const caught=await request('sync',strike);
   assert.equal(caught.confirmed.barn[key],1);
   assert.equal(caught.confirmed.cast,null);
   assert.deepEqual(await request('sync',strike),caught);
+  await request('sync',cmd(10,['strike',frame]),409);
   await request('sync',cmd(10,['take','kernels',PRESS]),409);
   now+=120000;
   await request('sync',cmd(10,['take','kernels',PRESS],['craft','oil',PRESS]));
@@ -120,6 +128,22 @@ async function check(){
   assert.equal(oil.confirmed.barn.oil,1);
   assert.equal(oil.confirmed.barn.meal,1);
   assert.ok(oil.confirmed.barn.apple>0);
+  assert.deepEqual(oil.confirmed.gardenSlots,built.confirmed.gardenSlots);
+  assert.deepEqual(oil.confirmed.garden.pear,built.confirmed.garden.pear);
+  // На кадре первого движения промах, к получению запроса бегунок уже в центре.
+  const next=await request('sync',cmd(12,['cast']));
+  const f=next.confirmed.cast;
+  now=f.start+Math.round(f.center*1000/FISH[f.key].speed);
+  await request('sync',cmd(13,['strike',frame]),409);
+  const missed=await request('sync',cmd(13,['strike',f.start]));
+  assert.equal(missed.confirmed.cast,null);
+  assert.deepEqual(missed.confirmed.barn,next.confirmed.barn);
+  now+=16000;
+  const oldClient=await request('sync',cmd(14,['cast']));
+  const old=oldClient.confirmed.cast;
+  now=old.start+Math.round(old.center*1000/FISH[old.key].speed);
+  const legacy=await request('sync',cmd(15,['strike']));
+  assert.equal(legacy.confirmed.barn[old.key],(oldClient.confirmed.barn[old.key]||0)+1);
   console.log('OK: server fishing and retry, orchard, deliveries, press and oil after restart');
 }
 check().finally(stop).catch(e=>{console.error(e);process.exitCode=1});

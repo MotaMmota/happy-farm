@@ -44,6 +44,32 @@
         <button class="btn green" data-action="open-barn">📦 Амбар</button>
       </div>
     </section>
+    <section class="tab" id="tab-garden" aria-label="Сад">
+      <div class="garden-heading">
+        <button class="btn plain" data-action="garden-back">← Ферма</button>
+        <h2>Сад</h2>
+        <button class="btn green" data-action="open-barn">📦 Амбар</button>
+      </div>
+      <div id="grove">
+        <canvas id="garden-ground" width="180" height="204" aria-hidden="true"></canvas>
+        <div id="garden-spots"></div>
+      </div>
+      <div class="hint" id="garden-hint"></div>
+      <div id="garden-goal"></div>
+    </section>
+    <section class="tab" id="tab-lake" aria-label="Пруд">
+      <div class="garden-heading">
+        <button class="btn plain" data-action="lake-back">← Ферма</button>
+        <h2>Пруд</h2>
+        <button class="btn green" data-action="tackle">Снасти</button>
+      </div>
+      <div id="shore" aria-hidden="true">
+        <canvas id="lake-view" width="180" height="156"></canvas>
+        <canvas id="lake-ripples" width="180" height="156"></canvas>
+      </div>
+      <div id="lake-panel"></div>
+    </section>
+    <section class="tab" id="tab-workshop" aria-label="Цеха"></section>
     <section class="tab" id="tab-animals">
       <div class="section-title">🐔 Животноводство</div>
       <div class="hint">Корми животных и собирай продукты. Места: <span id="pasture-count">0/6</span></div>
@@ -77,6 +103,8 @@
 <script src="sprites.js"></script>
 <script src="premium.js"></script>
 <script src="economy.js"></script>
+<script src="workshop-art.js"></script>
+<script src="workshop.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

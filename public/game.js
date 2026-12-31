@@ -392,6 +392,7 @@ async function syncToServer() {
         if (data.confirmed?.v !== 1 || missingPurchases(data.confirmed,starOffer.count,rights))
           throw new Error('Нет подтверждения игровых действий');
         S = restoreState(data.confirmed, starOffer.count);
+        if (S.cast && sent.actions?.some(([op])=>op==='cast')) setFishingClock(data.serverTime);
       }
       if (help && !denied) {
         // Сервер уже списал воду и выдал награду. Не повторяем эти действия здесь.
@@ -440,12 +441,11 @@ async function syncToServer() {
       clearTimeout(noticeTimer);
       syncing = null;
       if (inTelegram && !help && request === loadNumber && canPlay()) {
-        renderAll();
-        if ($('lake') && sent.actions?.some(([op])=>op==='cast' || op==='strike')) {
-          const fish = sent.cast?.key;
-          const caught = fish && S.barn[fish] > (sent.barn[fish] || 0);
-          openLake(!fish ? '' : caught ? 'Улов! '+FISH[fish].name+' +1 в Амбар' : 'Ушла рыба · '+FISH[fish].name);
+        if (sent.cast && sent.actions?.some(([op])=>op==='strike')) {
+          const fish = sent.cast.key;
+          lakeResult = fishingResult(fish, S.barn[fish] > (sent.barn[fish] || 0));
         }
+        renderAll();
       }
     });
   return syncing;
@@ -567,6 +567,8 @@ async function loadFromServer(conflict = false) {
     }
     draft = resume ? pending[0] : null;
     S = restoreState(draft || data.state || freshState(), starOffer.count);
+    if (inTelegram) setFishingClock(data.serverTime);
+    lakeResult = '';
     S.revision = revision;
     if (resume && draft.saveId) dirty = true;
     else if (resume || !data.state) keepDraft();
@@ -882,6 +884,7 @@ function gainXp(n) {
   }
   if (S.level>previousLevel && !replaying) {
     SFX.levelup(); haptic('success');
+    if (typeof Workshops !== 'undefined') Workshops.levelUp(previousLevel);
     const root = $('levelup-root');
     const news = [];
     for (let l=previousLevel+1;l<=S.level;l++) if (levelNews(l)) news.push(levelNews(l));
@@ -1666,7 +1669,7 @@ function buyGear(k) {
   save('gear', k); return true;
 }
 function castLine() {
-  const now=Date.now(), pool = eligibleFish(S.gear);
+  const now=fishingNow(), pool = eligibleFish(S.gear);
   if (!pool.length || S.cast || now<S.castAfter || S.level<FISHING.unlock) return false;
   if (barnUsed()>=barnCap()) { toast('Амбар полон'); return false; }
   // В Telegram и цель, и результат определяет одна и та же серверная игра.
@@ -1677,89 +1680,156 @@ function castLine() {
   S.castAfter=now+1000*FISHING.rest;
   save('cast'); return true;
 }
+// Для текущего заброса в Telegram отсчитываем время от ответа сервера.
+// Часы телефона могут спешить. На другие таймеры фермы это не влияет.
+let fishingOffset=0;
+function setFishingClock(serverTime) {
+  fishingOffset=Number.isSafeInteger(serverTime) ? serverTime-Date.now() : 0;
+}
+const fishingNow = () => Date.now()+fishingOffset;
+
 function gauge(now) {
   const f=S.cast,d=FISH[f.key], t=(now-f.start)/1000;
   const speed=d.speed*(1-FISHING.rodSlow*(S.gear.rod-1));
-  const width=d.width+FISHING.reelWidth*(S.gear.reel-1);
-  const pos=1-Math.abs(1-Math.max(0,t)*speed%2);
-  return {pos,width,t,hit:t>=0 && t<FISHING.duration && Math.abs(pos-f.center)<=width/2};
+  const width=d.width*FISHING.zoneScale+FISHING.reelWidth*(S.gear.reel-1);
+  // Общая сетка убирает погрешность дробей на обеих точных границах.
+  const unit = n => Math.round(n*1e9)/1e9;
+  const left=unit(f.center-width/2), right=unit(f.center+width/2);
+  const pos=unit(1-Math.abs(1-Math.max(0,t)*speed%2));
+  return {pos,left,right,width:unit(right-left),t,hit:t>=0 && t<FISHING.duration && left<=pos && pos<=right};
 }
-function strike() {
-  if (!S.cast) return;
-  const p=gauge(Date.now()), key=S.cast.key;
+function fishingResult(key,caught) {
+  return caught ? 'Улов! '+FISH[key].name+' +1 в Амбар' : 'Ушла рыба · '+FISH[key].name;
+}
+function strike(frameAt) {
+  if (!S.cast || S.actions?.some(([op])=>op==='strike')) return;
+  const now=fishingNow(), {key,start}=S.cast;
+  // Старые команды без кадра и истечение таймера обрабатываются как прежде.
+  // Клиент не передаёт позицию, вид рыбы или признак успеха.
+  if (frameAt!==undefined && (!Number.isSafeInteger(frameAt) || frameAt<start ||
+      frameAt>=start+1000*FISHING.duration || frameAt>now)) return;
+  const p=gauge(frameAt ?? now);
   if (p.t<0) return;
-  if (inTelegram) { save('strike'); return; }
-  if (p.hit && barnUsed()<barnCap()) {
-    S.barn[key]=(S.barn[key]||0)+1;
-    S.cast=null;
-    gainXp(FISHING.xp); save('strike'); return 'Улов! '+FISH[key].name+' +1 в Амбар';
-  }
+  const record=()=>frameAt===undefined ? save('strike') : save('strike',frameAt);
+  if (inTelegram) { record(); return; }
   S.cast=null;
-  save('strike');
-  return p.hit?'Амбар полон, рыба отпущена':'Ушла рыба · '+FISH[key].name;
-}
-let fishingFrame;
-function moveFloat() {
-  const marker=$('float');
-  if (!marker || !S.cast) return;
-  const p=gauge(Date.now());
-  if (p.t>=FISHING.duration) {
-    if (!canPlay()) { fishingFrame=requestAnimationFrame(moveFloat); return; }
-    return openLake(strike());
+  const caught=p.hit && barnUsed()<barnCap();
+  if (caught) {
+    S.barn[key]=(S.barn[key]||0)+1;
+    gainXp(FISHING.xp);
   }
+  record();
+  return p.hit && !caught ? 'Амбар полон, рыба отпущена' : fishingResult(key,caught);
+}
+
+let fishingFrame, lakeResult='';
+const lakeActive = () => $('tab-lake').classList.contains('active');
+const fishingPending = () => inTelegram && S.actions?.some(([op])=>op==='cast'||op==='strike');
+function moveFloat() {
+  const marker=$('float'), button=$('strike');
+  if (!marker || !S.cast || !lakeActive()) return;
+  const at=fishingNow(), p=gauge(at);
+  if (p.t>=FISHING.duration && canPlay()) return finishFishing();
   marker.style.left=p.pos*100+'%';
-  $('strike').disabled=p.t<0;
-  $('strike').textContent=p.t<0?'Поклёвка через '+Math.ceil(-p.t)+' с':'Стоп!';
+  // Сохраняем именно выведенный кадр, даже если следующий задержится.
+  button.disabled=p.t<0 || p.t>=FISHING.duration || !canPlay();
+  button.frameAt=at;
+  // Касание может попасть в очередь до отрисовки следующего кадра.
+  const frames=button.frames ??= [];
+  frames.push({drawn:performance.now(),at,disabled:button.disabled});
+  if (frames.length>12) frames.shift();
+  const seconds=String(Math.max(0,Math.ceil(FISHING.duration-Math.max(0,p.t))));
+  if ($('lake-seconds').textContent!==seconds) $('lake-seconds').textContent=seconds;
+  const label=p.t<0?'Поклёвка через '+Math.ceil(-p.t)+' с':button.disabled?'Сохранение…':'Стоп!';
+  if (button.textContent!==label) button.textContent=label;
   fishingFrame=requestAnimationFrame(moveFloat);
 }
-function openLake(message='') {
+function finishFishing(frameAt) {
+  lakeResult=strike(frameAt) || '';
+  renderLake();
+}
+function openLake() {
+  if (S.level<FISHING.unlock) return;
+  SFX.click();
+  $('tab-farm').classList.remove('active');
+  $('tab-lake').classList.add('active');
+  $('panorama').hidden=true;
+  document.querySelector('main').scrollTop=0;
+  FarmSprites.drawPond($('lake-view').getContext('2d'),$('lake-ripples').getContext('2d'));
+  renderLake();
+}
+function renderLake() {
+  if (!lakeActive()) return;
+  if (S.level<FISHING.unlock) return document.querySelector('nav [data-tab="farm"]').click();
   cancelAnimationFrame(fishingFrame);
-  if (S.cast && !S.actions?.some(([op])=>op==='strike') && canPlay() && gauge(Date.now()).t>=FISHING.duration) message=strike();
-  if (inTelegram && S.actions?.some(([op])=>op==='cast'||op==='strike')) {
-    showZone('<h3 id="lake">🎣 Пруд</h3><div class="hint">Ждём результат…</div>');
+  const panel=$('lake-panel');
+  document.querySelector('[data-action="tackle"]').disabled=!!S.cast || !!fishingPending();
+  if (fishingPending()) {
+    panel.textContent=S.cast?'Проверяем улов…':'Забрасываем удочку…';
     return;
   }
-  const pool=eligibleFish(S.gear), ready=S.level>=FISHING.unlock;
-  let html='<h3 id="lake">🎣 Пруд</h3>';
-  if (message) html+='<div class="section-title">'+message+'</div>';
   if (S.cast) {
-    const p=gauge(Date.now());
-    html+='<div class="hint">'+FISH[S.cast.key].name+' · Останови бегунок в полосатой зоне за '+FISHING.duration+' с</div>'+
-      '<div class="pond"><div class="gauge"><i style="left:'+100*(S.cast.center-p.width/2)+'%;width:'+100*p.width+'%"></i><b id="float"></b></div></div>'+
-      '<button class="btn wide" data-action="strike" id="strike">Стоп!</button>';
-  } else {
-    const waiting=S.castAfter>Date.now();
-    html+='<div class="hint">Бесплатный заброс каждые '+FISHING.rest+' с. Снасти остаются.</div>'+
-      zoneButton('cast','',!ready?'Откроется на ур. '+FISHING.unlock:!pool.length?'Собери три снасти':waiting?timer(S.castAfter):'Забросить',!ready||!pool.length||waiting);
-    for(const k of gearKeys) {
-      const d=FISHING[k], cost=d.prices[S.gear[k]];
-      html+=zoneRow(d.name+' '+S.gear[k]+'/'+d.prices.length,d.effect, cost?zoneButton('gear',k,cost+' 🪙',!ready||!canSpend(cost)):'✓');
-    }
-    const total=pool.reduce((s,k)=>s+FISH[k].weight,0);
-    for(const [k,d] of Object.entries(FISH)) {
-      html+=zoneRow(d.name+' · '+sellPrice(k)+' 🪙',gearKeys.map(g=>FISHING[g].name+' '+d[g]).join(', '),
-        pool.includes(k)?Math.round(100*d.weight/total)+'%':'🔒',spriteHTML('fish'));
-    }
+    const p=gauge(fishingNow());
+    if (p.t>=FISHING.duration && canPlay()) return finishFishing();
+    panel.innerHTML='<div>'+FISH[S.cast.key].name+' · <span id="lake-seconds"></span> с на подсечку</div>'+
+      '<div class="gauge"><i style="left:'+100*p.left+'%;width:'+100*p.width+'%"></i><b id="float"></b></div>'+
+      '<button class="btn wide" data-action="strike" id="strike" disabled>Стоп!</button>'+
+      '<div class="hint">Нажми, когда центр бегунка в красной зоне.</div>';
+    moveFloat();
+    return;
+  }
+  const equipped=eligibleFish(S.gear).length>0;
+  panel.innerHTML='<div role="status">'+(lakeResult || (equipped?'Снасти готовы':'Купи удочку, леску и катушку'))+'</div>'+
+    '<button class="btn wide" id="cast" data-action="cast"></button>'+
+    '<div class="hint">Бесплатный заброс каждые '+FISHING.rest+' с · Снасти остаются</div>';
+  updateCastButton();
+}
+function updateCastButton() {
+  const button=$('cast');
+  if (!button) return;
+  const wait=Math.ceil((S.castAfter-fishingNow())/1000);
+  const reason=!eligibleFish(S.gear).length?'Нужны снасти':barnUsed()>=barnCap()?'Амбар полон':
+    wait>0?'До заброса '+wait+' с':'';
+  button.disabled=!!reason;
+  const label=reason || 'Забросить удочку';
+  if (button.textContent!==label) button.textContent=label;
+}
+function openTackle() {
+  if (S.cast || fishingPending()) return;
+  const pool=eligibleFish(S.gear);
+  let html='<h3 id="tackle">Снасти</h3>';
+  for(const k of gearKeys) {
+    const d=FISHING[k], cost=d.prices[S.gear[k]];
+    html+=zoneRow(d.name+' '+S.gear[k]+'/'+d.prices.length,d.effect, cost?zoneButton('gear',k,cost+' 🪙',!canSpend(cost)):'✓');
+  }
+  html+='<div class="section-title">Рыба в пруду</div>';
+  const total=pool.reduce((s,k)=>s+FISH[k].weight,0);
+  for(const [k,d] of Object.entries(FISH)) {
+    html+=zoneRow(d.name+' · '+sellPrice(k)+' 🪙',gearKeys.map(g=>FISHING[g].name+' '+d[g]).join(', '),
+      pool.includes(k)?Math.round(100*d.weight/total)+'%':'🔒',spriteHTML('fish'));
   }
   showZone(html);
-  if (S.cast) { document.querySelector('.modal').scrollTop=0; moveFloat(); }
 }
-function treeAction(k) {
+function treeAction(k, slot) {
   const d = TREES[k], old = S.garden[k], now = Date.now();
   if (!d || S.level<d.unlock || (k==='peach' && !rights.peach)) return false;
   if (!old) {
-    if (S.coins < d.cost) return false;
+    // У старых команд посадки нет номера места.
+    const index = slot === undefined ? S.gardenSlots.indexOf(null) : slot;
+    if (!Number.isInteger(index) || S.gardenSlots[index] !== null || S.coins < d.cost) return false;
     S.coins -= d.cost;
+    S.gardenSlots[index] = k;
     S.garden[k] = fruitCycle(k,1,now,rights.seed);
   } else {
-    if (old.end>now) return false;
+    if (slot !== undefined || old.end>now) return false;
     if (barnUsed()+old.qty>barnCap()) { toast('Нужно свободных мест: '+old.qty); return false; }
     S.garden[k] = fruitCycle(k,old.cycle+1,now,rights.seed);
     S.barn[k] = (S.barn[k]||0)+old.qty;
     gainXp(d.xp);
     toast(d.emoji+' +'+old.qty+(old.qty>d.qty?' · Двойной урожай!':''));
   }
-  save('tree', k);
+  if (slot === undefined) save('tree', k);
+  else save('tree', k, slot);
   return true;
 }
 function gardenProgress() {
@@ -1784,16 +1854,86 @@ function gardenGoal() {
     n===g.target ? zoneButton('garden-claim',S.gardenStep,'Забрать') : '');
 }
 function openGarden() {
-  let html = '<h3 id="garden">🌳 Фруктовый сад</h3><div class="hint">Один саженец каждого вида. После сбора дерево снова плодоносит.</div>'+gardenGoal();
-  for (const [k,d] of Object.entries(TREES)) {
-    const t = S.garden[k], locked = S.level<d.unlock, paid = k==='peach' && !rights.peach;
-    const growing = t && t.end>Date.now();
-    const label = locked?'Ур. '+d.unlock:paid?PREMIUM.peach.price+' ⭐ · закрыто':!t?(d.cost?d.cost+' 🪙':'Посадить'):growing?timer(t.end):'Собрать ×'+t.qty;
-    const meta = (d.minutes||(d.min+'–'+d.max))+' мин · ×'+d.qty+' · '+sellPrice(k)+' 🪙/шт.'+(d.double?'<br>Двойной сбор '+d.double*100+'%':'');
-    html += zoneRow(d.tree+(t?(growing?' · растёт 🌱':' · созрело!'):''),meta,
-      zoneButton('tree',k,label,locked||paid||growing||(!t && S.coins<d.cost)),spriteHTML(t&&!growing?'tree-'+k:'tree'));
+  if (S.level<3) return;
+  SFX.click();
+  $('tab-farm').classList.remove('active');
+  $('tab-garden').classList.add('active');
+  $('panorama').hidden = true;
+  document.querySelector('main').scrollTop = 0;
+  if (!$('garden-spots').children.length) {
+    FarmSprites.drawGrove($('garden-ground').getContext('2d'));
+    $('garden-spots').innerHTML = S.gardenSlots.map((_,i) =>
+      '<button class="garden-spot" data-action="garden-spot" data-slot="'+i+'">'+
+      '<canvas width="40" height="40"></canvas><span></span></button>').join('');
   }
-  showZone(html);
+  renderGarden();
+}
+function renderGarden() {
+  if (!$('tab-garden').classList.contains('active')) return;
+  if (S.level<3) return document.querySelector('nav [data-tab="farm"]').click();
+  $('garden-goal').innerHTML = gardenGoal();
+  $('garden-hint').textContent = (S.gardenSlots.includes(null) ? 'Нажми «+», чтобы посадить дерево. ' : '') +
+    'Нажми на крону с плодами, чтобы собрать урожай.';
+  updateGrove(Date.now());
+}
+function updateGrove(now) {
+  // Не заменяем кнопки на каждом тике или при подтверждении сохранения.
+  for (const spot of $('garden-spots').children) {
+    const key = S.gardenSlots[spot.dataset.slot], t = S.garden[key];
+    const ripe = t && t.end<=now;
+    const state = !t ? 'empty' : ripe ? 'ripe' : 'growing';
+    if (spot.dataset.state!==state || spot.dataset.key!==(key||'')) {
+      spot.dataset.state = state;
+      spot.dataset.key = key || '';
+      FarmSprites.drawOrchardTree(spot.firstElementChild.getContext('2d'),key,ripe);
+    }
+    if (!t) {
+      spot.setAttribute('aria-label','Посадить дерево, место '+(+spot.dataset.slot+1));
+      spot.children[1].textContent = '';
+      continue;
+    }
+    const left = Math.ceil((t.end-now)/1000);
+    const clock = Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+    const label = TREES[key].tree+' '+(ripe ? '×'+t.qty : clock);
+    spot.setAttribute('aria-label',ripe ? 'Собрать · '+label : label);
+    if (spot.children[1].textContent!==label) spot.children[1].textContent = label;
+  }
+}
+function openTreePicker(slot) {
+  let html = '<div id="tree-picker" data-slot="'+slot+'"><h3>Выбери дерево</h3>'+
+    '<div class="hint">По одному дереву каждого вида. После сбора плоды вырастут снова.</div>';
+  for (const [k,d] of Object.entries(TREES)) {
+    const paid = k==='peach' && !rights.peach;
+    const price = paid ? PREMIUM.peach.price+' ⭐' : d.cost ? d.cost+' 🪙' : 'Доступно';
+    const reason = S.garden[k] ? 'Уже растёт' : S.level<d.unlock ? '🔒 Ур. '+d.unlock :
+      paid ? '🔒 Нужна покупка' : S.coins<d.cost ? 'Не хватает '+(d.cost-S.coins)+' 🪙' : '';
+    const meta = (d.minutes||(d.min+'–'+d.max))+' мин · ×'+d.qty+'<br>'+sellPrice(k)+' 🪙/шт.'+
+      (d.double?'<br>Двойной сбор '+d.double*100+'%':'');
+    html += zoneRow(d.tree+' · '+price,meta,zoneButton('tree',k,reason||'Посадить',!!reason),
+      '<canvas width="40" height="40" data-tree="'+k+'"></canvas>');
+  }
+  showZone(html+'</div>');
+  for (const canvas of $('tree-picker').querySelectorAll('canvas'))
+    FarmSprites.drawOrchardTree(canvas.getContext('2d'),canvas.dataset.tree,true);
+}
+function tapGardenSpot(spot) {
+  const slot = +spot.dataset.slot, key = S.gardenSlots[slot];
+  if (!key) return openTreePicker(slot);
+  if (!treeAction(key)) return;
+  renderGarden();
+  renderQuests();
+  if (storageFailed) return;
+  const burst = document.createElement('span');
+  burst.className = 'fruit-burst';
+  burst.setAttribute('aria-hidden','true');
+  for (let i=0;i<5;i++) {
+    const fruit = document.createElement('canvas');
+    fruit.width = fruit.height = 9;
+    FarmSprites.drawOrchardFruit(fruit.getContext('2d'),key,0,0);
+    burst.appendChild(fruit);
+  }
+  spot.appendChild(burst);
+  setTimeout(()=>burst.remove(),800);
 }
 function stockEnough(inputs) {
   return Object.entries(inputs).every(([k,n])=>(S.barn[k]||0)>=n);
@@ -1913,73 +2053,8 @@ function sunGoalCard(inMill=false) {
     status+'<br>Награда · '+goal.reward+(inMill && give?'<br>Спишется из Амбара: '+stockList(items):''),
     inMill?zoneButton('sun-give',S.sunStep,'Передать',!give):zoneButton('press','','Перейти'));
 }
-function openPress() {
-  let html='<h3 id="press">🌻 Маслобойня</h3>';
-  if (S.level<CROPS.sunflower.unlock) return toast('Нужен уровень '+CROPS.sunflower.unlock);
-  html+='<div class="hint">Семечки идут на посадочный материал, масло и закуски. Жмых остаётся для кормов.</div>';
-  const step=MILL_LEVELS[S.mill];
-  if (step) {
-    const reason=millCostReason(S.mill);
-    const needs=Object.entries(step.inputs).map(([k,n])=>ITEMS[k].name+' '+(S.barn[k]||0)+'/'+n).join(' · ');
-    html+=zoneRow(step.name,needs+'<br>Цена '+step.coins+' 🪙 · есть '+S.coins,
-      zoneButton('mill-buy',S.mill,reason||'Купить',!!reason));
-  }
-  html+=sunGoalCard(true);
-  if (!S.mill) html+='<div class="hint">После постройки из 1 подсолнуха получится 4 порции семечек. Для постройки и первого задания вместе нужно 15 подсолнухов.</div>';
-  for (const [i,slot] of slotsFor(PRESS,S.mill).entries()) {
-    html+='<div class="section-title">Место '+(i+1)+(S.mill>=2?' · время −20%':'')+'</div>';
-    html+=stationRows(PRESS,slot);
-  }
-  html+='<div class="section-title">Награды за поставки</div>';
-  for (const [i,g] of SUN_GOALS.entries()) {
-    html+='<div class="hint">'+(i<S.sunStep?'✅ ': (i+1)+'. ')+stockList(g.inputs)+' → '+g.reward+'</div>';
-  }
-  html+=zoneButton('workshop','','К цехам');
-  showZone(html);
-}
-function stationRows(station,slot) {
-  const job=S.jobs[slot];
-  let html='';
-  for (const [key,r] of Object.entries(RECIPES)) {
-    if (r.station!==station || (job && job.key!==key)) continue;
-    if (!job && !S.mill && (r.inputs.oil || r.inputs.meal)) continue;
-    const output=batchItems(key);
-    const title=stockList(output);
-    const id=slot===station?key:key+'|2';
-    if (job) {
-      const waiting=job.end>Date.now();
-      html+=zoneRow(title,waiting?'Готовится':'Готово · +'+r.xp+' опыта',
-        zoneButton('batch',id,waiting?timer(job.end):'Забрать',waiting));
-      continue;
-    }
-    const reason=craftReason(key,slot);
-    const info=Object.entries(r.inputs).map(([k,n])=>ITEMS[k].name+' ×'+n+' (есть '+(S.barn[k]||0)+', '+sourceOf(k)+')').join('<br>');
-    const margin=stockValue(output)-stockValue(r.inputs)-(r.fee||0);
-    const result=key==='sowing'?'Доплата '+r.fee+' 🪙 за посадку. Из одного подсолнуха выйдет 4 пакета. Экономия '+
-      (CROPS.sunflower.seed*4-sellPrice('sunflower')-r.fee*4)+' 🪙 за четыре. Продать нельзя.':
-      'Сырьё '+stockValue(r.inputs)+' → партия '+stockValue(output)+' 🪙 ('+(margin>0?'+':'')+margin+')';
-    html+=zoneRow(title+' · '+fmtTime(batchSeconds(r)),info+'<br>'+result+' · +'+r.xp+' опыта',
-      zoneButton('craft',id,reason||'Начать',!!reason));
-  }
-  return html;
-}
-function openWorkshop(first=$('workshop')?.dataset.first || '') {
-  let html='<h3 id="workshop">⚙️ Цеха</h3><div class="hint">Сырьё спишется при запуске. Готовое забери здесь.</div>';
-  if (S.level>=CROPS.sunflower.unlock) {
-    const slots=slotsFor(PRESS,S.mill);
-    const ready=slots.filter(slot=>S.jobs[slot]?.end<=Date.now()).length;
-    html+=zoneRow('🌻 Маслобойня',S.mill?'Мест: '+slots.length+' · готово: '+ready:'Построй за монеты и подсолнухи',zoneButton('press','','Открыть'));
-  }
-  const stations=[...new Set(Object.values(RECIPES).map(r=>r.station))].filter(k=>k!==PRESS);
-  if (first) stations.sort((a,b)=>Number(b===first)-Number(a===first));
-  for (const station of stations) {
-    const recipes=Object.values(RECIPES).filter(r=>r.station===station && (S.mill || !(r.inputs.meal || r.inputs.oil)));
-    const level=Math.min(...recipes.map(r=>r.unlock));
-    html+='<div class="section-title">'+station+(level>S.level?' · 🔒 ур. '+level:'')+'</div>';
-    html+=level>S.level?'<div class="hint">'+recipes.map(r=>r.name).join(' · ')+'</div>':stationRows(station,station);
-  }
-  showZone(html);
-  $('workshop').dataset.first=first;
+function openWorkshop(first='') {
+  Workshops.open(first);
 }
 function sourceOf(k) {
   if (FISH[k]) return 'пруд';
@@ -1999,20 +2074,13 @@ function showZone(html) {
   paintSprites($('modal-root'));
 }
 function updateZones(now) {
+  if (lakeActive()) updateCastButton();
+  if ($('tab-garden').classList.contains('active')) updateGrove(now);
   for (const [action,items] of [['garden',S.garden],['workshop',S.jobs]]) {
     const ready=Object.values(items).some(t=>t.end<=now);
     document.querySelector('.zones [data-action="'+action+'"]').classList.toggle('ready',ready);
   }
-  for (const el of document.querySelectorAll('[data-end]')) {
-    if (+el.dataset.end <= now) {
-      if ($('press')) openPress();
-      if ($('workshop')) openWorkshop();
-      if ($('garden')) openGarden();
-      if ($('lake')) openLake();
-      break;
-    }
-    el.textContent = fmtTime(Math.ceil((el.dataset.end-now)/1000));
-  }
+  Workshops.tick(now);
 }
 function openBarn() {
   const used = barnUsed(), cap = barnCap();
@@ -2451,11 +2519,12 @@ function renderAll() {
   if (!S.starterClaimed && $('tab-animals').classList.contains('active')) {
     document.querySelector('[data-tab="farm"]').click();
   }
-  updateHud(); renderFarm(); renderAnimals(); renderQuests();
+  updateHud(); renderFarm(); renderAnimals(); renderQuests(); renderGarden(); renderLake();
+  Workshops.refresh();
 }
 
 // Сервер запускает те же правила без интерфейса. Восстанавливаем только
-// серверную копию. Действия применяются по порядку, без времени и сумм клиента.
+// серверную копию. Время кадра используется только для подсечки в этом забросе.
 let replaying = false;
 function replayActions(input) {
   replaying = true;
@@ -2516,6 +2585,18 @@ document.addEventListener('click', e => {
   else if (a === 'tab') {
     if (el.dataset.tab === 'animals' && !S.starterClaimed) return showGoal('starter');
     SFX.click();
+    if ($('tab-workshop').classList.contains('active')) Workshops.leave();
+    if (lakeActive()) {
+      cancelAnimationFrame(fishingFrame);
+      $('lake-panel').replaceChildren();
+      $('panorama').hidden=false;
+      document.querySelector('main').scrollTop=0;
+    }
+    if ($('tab-garden').classList.contains('active')) {
+      $('panorama').hidden = false;
+      document.querySelector('main').scrollTop = 0;
+      $('garden-goal').replaceChildren();
+    }
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b === el));
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + el.dataset.tab));
     if (el.dataset.tab === 'animals') renderAnimals();
@@ -2525,32 +2606,45 @@ document.addEventListener('click', e => {
   else if (a === 'water') openWater();
   else if (a === 'toggle-helper') { toggleHelper(); openWater(); }
   else if (a === 'lake') openLake();
-  else if (a === 'gear') { buyGear(el.dataset.key); updateHud(); openLake(); }
-  else if (a === 'cast') { castLine(); openLake(); }
-  else if (a === 'strike') openLake(strike());
+  else if (a === 'lake-back') document.querySelector('nav [data-tab="farm"]').click();
+  else if (a === 'tackle') openTackle();
+  else if (a === 'gear') { buyGear(el.dataset.key); updateHud(); openTackle(); renderLake(); }
+  else if (a === 'cast') { if (castLine()) lakeResult=''; renderLake(); }
+  else if (a === 'strike' && !el.disabled && !e.detail) finishFishing(el.frameAt);
   else if (a === 'garden') openGarden();
-  else if (a === 'tree') { treeAction(el.dataset.key); openGarden(); renderQuests(); updateHud(); }
+  else if (a === 'garden-back') document.querySelector('nav [data-tab="farm"]').click();
+  else if (a === 'garden-spot') tapGardenSpot(el);
+  else if (a === 'tree') {
+    const slot = +$('tree-picker').dataset.slot;
+    if (!treeAction(el.dataset.key,slot)) return;
+    closeModal(); renderGarden(); renderQuests(); updateHud();
+  }
   else if (a === 'garden-claim') {
     claimGarden(+el.dataset.key);
-    if ($('garden')) openGarden();
+    renderGarden();
     renderQuests(); updateHud();
   }
-  else if (a === 'workshop' || a === 'press') {
-    if (a==='press') openPress(); else openWorkshop();
-    const modal=document.querySelector('.modal');
-    if (modal) modal.scrollTop=0;
-  }
+  else if (a === 'workshop') openWorkshop();
+  else if (a === 'press') openWorkshop(PRESS);
+  else if (a === 'workshop-back') document.querySelector('nav [data-tab="farm"]').click();
+  else if (a === 'enter-shop' || a === 'shop-line') Workshops.select(el.dataset.key);
   else if (a === 'mill-buy' || a === 'sun-give') {
-    if (a==='mill-buy') buyMill(+el.dataset.key);
-    else donateSun(+el.dataset.key);
-    renderAll(); openPress();
+    if (Workshops.repeatedTap(e)) return;
+    const step=+el.dataset.key;
+    if (a==='mill-buy') {
+      if (!buyMill(step)) return;
+      if (!step) Workshops.built(PRESS);
+    } else if (!donateSun(step)) return;
+    Workshops.spent(e);
+    renderAll();
+    if (a==='mill-buy' && !step) openWorkshop();
   }
   else if (a === 'craft' || a === 'batch') {
     const [key,second]=el.dataset.key.split('|');
     const slot=second ? PRESS+' 2' : RECIPES[key].station;
-    if (a==='craft') craft(key,slot); else takeBatch(key,slot);
-    if (slot.startsWith(PRESS)) openPress(); else openWorkshop();
-    renderAnimals(); renderQuests();
+    if (a==='craft' ? !craft(key,slot) : !takeBatch(key,slot)) return;
+    updateHud(); renderAnimals(); renderQuests();
+    Workshops.refresh(true);
   }
   else if (a === 'plot') tapPlot(+el.dataset.idx);
   else if (a === 'seed') plantSeed(+el.dataset.idx, el.dataset.crop);
@@ -2578,7 +2672,7 @@ document.addEventListener('click', e => {
     if (!ok) toast('Новых подтверждённых покупок пока нет');
   }).catch(() => toast('Не удалось проверить покупку'));
   else if (a === 'open-barn') { SFX.click(); openBarn(); }
-  else if (a === 'close-modal') { SFX.click(); closeModal(); }
+  else if (a === 'close-modal') { SFX.click(); closeModal(); Workshops.refresh(); }
   else if (a === 'visit') visitFarm(el.dataset.id);
   else if (a === 'help') {
     e.stopPropagation();
@@ -2602,6 +2696,16 @@ document.addEventListener('click', e => {
     if (S.music) { Music.start(); toast('🎵 Музыка включена'); }
     else { Music.stop(); toast('🎵 Музыка выключена'); }
   }
+});
+// Мышь и касание срабатывают при нажатии. Для клавиатуры остаётся click.
+document.addEventListener('pointerdown', e => {
+  const button=e.target.closest('[data-action="strike"]');
+  if (!button || button.disabled || e.button!==0 || !e.isPrimary || !canStartAction()) return;
+  e.preventDefault();
+  const frames=button.frames;
+  let i=frames.length-1;
+  while (i>0 && frames[i].drawn>e.timeStamp) i--;
+  if (!frames[i].disabled) finishFishing(frames[i].at);
 });
 document.addEventListener('visibilitychange', () => {
   if (!currentSession()) return;

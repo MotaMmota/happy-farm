@@ -421,6 +421,7 @@ async function farmAction(store, p, method, ident, body) {
   if (p === '/api/state' && method === 'GET') {
     const me = players[ident.id];
     return reply(200, { revision:me?.revision||0, lastSaveId:me?.lastSaveId,
+      ...(me?.state?.castAfter && {serverTime:Date.now()}),
       ...(canRequestRecovery(store,ident) && {recovery:true}),
       rights:entitlements.rights(ident.id), state: me ? me.state : null, id: ident.id, demo: !!ident.demo, stars: stars.offer(ident.id) });
   }

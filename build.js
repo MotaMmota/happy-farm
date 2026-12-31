@@ -53,6 +53,10 @@ const spritesWithImages = sprites.replace(
 html = inline(html, /<script src="economy\.js"><\/script>/, '<script>\n'+escapeJs(readPub('economy.js'))+'\n</script>', 'economy.js');
 html = inline(html, /<script src="premium\.js"><\/script>/, '<script>\n'+escapeJs(readPub('premium.js'))+'\n</script>', 'premium.js');
 const game = readPub('game.js');
+for (const name of ['workshop-art', 'workshop']) {
+  html = inline(html, new RegExp('<script src="' + name + '\\.js"></script>'),
+    '<script>\n' + escapeJs(readPub(name+'.js')) + '\n</script>', name);
+}
 
 html = inline(
   html,

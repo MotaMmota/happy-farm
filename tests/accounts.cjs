@@ -264,19 +264,36 @@ async function test() {
       return syncToServer();
     });
     await page.click('[data-action=lake]');
+    // У телефона спешат часы. После повторного входа заброс остаётся серверным.
+    const skewClock=()=>{ const real=Date.now; Date.now=()=>real()+60000; };
+    await page.evaluate(skewClock);
+    await page.addInitScript(skewClock);
     await page.click('[data-action=cast]');
     await settled();
     const cast = (await read('A')).state.cast;
     assert.ok(cast);
     assert.deepEqual(await page.evaluate(()=>S.cast),cast);
+    await page.reload();
+    await settled();
+    await page.click('[data-action=lake]');
+    assert.deepEqual(await page.evaluate(()=>S.cast),cast);
     await page.waitForSelector('#float');
-    await page.waitForFunction(()=>gauge(Date.now()).hit);
-    await page.evaluate(()=>$('strike').click());
+    await page.route('**/api/sync',async route=>{
+      await new Promise(resolve=>setTimeout(resolve,450));
+      await route.fallback();
+    });
+    await page.waitForFunction(()=>{
+      const {hit,pos}=gauge($('strike').frameAt);
+      if (!hit || pos<S.cast.center) return false;
+      $('strike').click();
+      return true;
+    });
     await settled();
     const result = (await read('A')).state;
     assert.equal(result.cast,null);
     assert.equal(await page.evaluate(k=>S.barn[k],cast.key),result.barn[cast.key]);
-    assert.match(await page.innerText('.modal'),result.barn[cast.key] ? /Улов!/ : /Ушла рыба/);
+    assert.equal(result.barn[cast.key],1);
+    assert.match(await page.innerText('#lake-panel'),/Улов!/);
     assert.deepEqual(errors,[]);
     console.log('Chrome and server agree on fishing target and outcome');
   } finally {
