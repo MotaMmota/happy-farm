@@ -2106,7 +2106,7 @@ function openBarn() {
     const price = sellPrice(key);
     total += price * n;
     html += '<div class="shop-item">' + spriteHTML(it.sprite) +
-      '<div class="si-info"><div class="si-name">' + it.emoji + ' ' + it.name + ' ×' + n + '</div>' +
+      '<div class="si-info"><div class="si-name">' + (RECIPES[key] || key === 'meal' ? '' : it.emoji + ' ') + it.name + ' ×' + n + '</div>' +
       '<div class="si-meta">' + price + ' 🪙 за штуку' + (S.upgrades.market ? ' (рынок +' + (10 * S.upgrades.market) + '%)' : '') + '</div></div>' +
       '<button class="btn small plain" data-action="sell-one" data-key="' + key + '">−1</button>' +
       '<button class="btn small" data-action="sell-item" data-key="' + key + '">Все: ' + (price * n) + ' 🪙</button></div>';

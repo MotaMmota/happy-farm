@@ -60,7 +60,8 @@ const Workshops = (() => {
     site=null;
   }
   const icon=k=>spriteHTML(ITEMS[k].sprite,'product');
-  // Большинство продуктов пока делят одну пиктограмму банки или корма.
+  const outputLabel=items=>Object.entries(items).map(([k,n],i)=>
+    (i?spriteHTML(ITEMS[k].sprite,"secondary-product"):"")+ITEMS[k].name+" ×"+n).join(" + ");
   const shortNames={
     kernels:'Семечки',sowing:'Семена',oil:'Масло',roasted:'Жареные',friedPotato:'Картофель',
     salad:'Салат',stew:'Рагу',friedFish:'Карась',fishVeg:'Рыба',pies:'Пирожки',soup:'Суп',
@@ -123,14 +124,14 @@ const Workshops = (() => {
     const id=slot===r.station?key:key+'|2', output=batchItems(key);
     const reason=craftReason(key,slot);
     const info=Object.entries(r.inputs).map(([k,n])=>'<div class="'+((S.barn[k]||0)<n?'need':'')+'">'+
-      ITEMS[k].name+' ×'+n+' · есть '+(S.barn[k]||0)+' <small>('+sourceOf(k)+')</small></div>').join('');
+      (CROPS[k]?spriteHTML(ITEMS[k].sprite,'secondary-product'):'')+ITEMS[k].name+' ×'+n+' · есть '+(S.barn[k]||0)+' <small>('+sourceOf(k)+')</small></div>').join('');
     const margin=stockValue(output)-stockValue(r.inputs)-(r.fee||0);
     const result=key==='sowing'?'Продать нельзя. Экономия за 4 пакета '+(CROPS.sunflower.seed*4-sellPrice('sunflower')-r.fee*4)+' 🪙':
       'Сырьё '+stockValue(r.inputs)+' → партия '+stockValue(output)+' 🪙 ('+(margin>0?'+':'')+margin+')';
     const lock=[S.level<r.unlock?'Ур. '+r.unlock:'',
       !S.mill && (r.inputs.oil||r.inputs.meal)?'Нужна маслобойня':'',
       r.goal>S.sunStep?'Поставка №'+r.goal+' «'+SUN_GOALS[r.goal-1].name+'»':''].filter(Boolean).join(' · ');
-    return '<article class="formula"><div class="formula-title">'+icon(key)+'<div>'+stockList(output)+
+    return '<article class="formula"><div class="formula-title">'+icon(key)+'<div>'+outputLabel(output)+
       '<div class="yield">'+fmtTime(batchSeconds(r))+' · +'+r.xp+' опыта'+(r.fee?' · '+r.fee+' 🪙':'')+'</div></div>'+
       zoneButton('craft',id,lock?'Закрыто':(S.jobs[slot]?'Занято':reason||'Начать'),!!reason)+'</div>'+
       (lock?'<p class="need">🔒 '+lock+'</p>':'')+info+'<div class="value">'+result+'</div></article>';
@@ -151,7 +152,7 @@ const Workshops = (() => {
       (station===PRESS?'Место '+(i+1):i?'Соки и варенье':'Блюда')+
       '<span>'+(badge(k,now)||(k===kitchen && S.level<RECIPES.soup.unlock?'С ур. '+RECIPES.soup.unlock:'Свободно'))+'</span></button>').join('')+'</div>';
     html+='<div class="shop-queue">'+(job?
-      icon(job.key)+'<div>'+stockList(batchItems(job.key))+'<div class="yield">'+(waiting?'Готовится':'Готово · +'+RECIPES[job.key].xp+' опыта')+'</div></div>'+
+      icon(job.key)+'<div>'+outputLabel(batchItems(job.key))+'<div class="yield">'+(waiting?'Готовится':'Готово · +'+RECIPES[job.key].xp+' опыта')+'</div></div>'+
       zoneButton('batch',job.key+(line===station?'':'|2'),waiting?timer(job.end):'Забрать',waiting):
       '<div>'+(S.level<RECIPES.soup.unlock && station===kitchen?'Блюда откроются на уровне '+RECIPES.soup.unlock:
         'Сырьё спишется при запуске')+'<div class="yield">Амбар '+barnUsed()+'/'+barnCap()+

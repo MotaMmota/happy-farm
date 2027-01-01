@@ -163,15 +163,15 @@ const RECIPES = {
 };
 for (const [k,d] of Object.entries(RECIPES)) {
   const feed = d.station==='Кормоцех';
-  ITEMS[k] = {...d, group:feed?'Корма':'Продукты', emoji:feed?'🌿':'🍴', sprite:feed?'feed':'jar'};
+  ITEMS[k] = {...d, group:feed?'Корма':'Продукты', emoji:feed?'🌿':'🍴', sprite:k};
   d.xp = Math.ceil(d.seconds/30);
 
 }
 
-ITEMS.meal = {name:'Подсолнечный жмых', emoji:'🌻', sprite:'feed', group:'Сырьё', sell:10};
-Object.assign(ITEMS.sowing,{group:'Для посева',emoji:'🌱',sprite:'sunflower'});
-Object.assign(ITEMS.kernels,{group:'Сырьё',emoji:'🌻',sprite:'sunflower'});
-Object.assign(ITEMS.oil,{emoji:'🫙',sprite:'oilBottle'});
+ITEMS.meal = {name:'Подсолнечный жмых', emoji:'🌻', sprite:'meal', group:'Сырьё', sell:10};
+Object.assign(ITEMS.sowing,{group:'Для посева',emoji:'🌱'});
+Object.assign(ITEMS.kernels,{group:'Сырьё',emoji:'🌻'});
+Object.assign(ITEMS.oil,{emoji:'🫙'});
 const slotsFor = (station, mill) => station===PRESS
   ? (mill===3 ? [PRESS, PRESS+' 2'] : mill ? [PRESS] : [])
   : [station];

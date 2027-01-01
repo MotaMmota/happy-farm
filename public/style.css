@@ -451,3 +451,5 @@ nav button.active { color: #33291f; background: #f4e4c1; border-top-color: #e868
   #tab-workshop .garden-heading { margin-bottom:6px; }
   #tab-workshop .garden-heading .btn { min-height:38px; }
 }
+
+canvas.secondary-product { display:inline-block; width:22px; height:22px; vertical-align:middle; margin-right:3px; image-rendering:pixelated; }

@@ -348,6 +348,10 @@ function drawSprite(ctx, name, x, y, scale, palOverride) {
 }
 
 const CROP_FILES = {
+  'potato': 'sprites/crops/potato.png',
+  'cabbage': 'sprites/crops/cabbage.png',
+  'beet': 'sprites/crops/beet.png',
+  'onion': 'sprites/crops/onion.png',
   wheat: 'sprites/crops/wheat.png',
   carrot: 'sprites/crops/carrot.png',
   tomato: 'sprites/crops/tomato.png',
@@ -366,6 +370,22 @@ const ANIMAL_FILES = {
   goat: 'sprites/animals/goat.png'
 };
 const GROWTH_FILES = {
+  'potato-1': 'sprites/growth/potato-1.png',
+  'potato-2': 'sprites/growth/potato-2.png',
+  'potato-3': 'sprites/growth/potato-3.png',
+  'potato-4': 'sprites/growth/potato-4.png',
+  'cabbage-1': 'sprites/growth/cabbage-1.png',
+  'cabbage-2': 'sprites/growth/cabbage-2.png',
+  'cabbage-3': 'sprites/growth/cabbage-3.png',
+  'cabbage-4': 'sprites/growth/cabbage-4.png',
+  'beet-1': 'sprites/growth/beet-1.png',
+  'beet-2': 'sprites/growth/beet-2.png',
+  'beet-3': 'sprites/growth/beet-3.png',
+  'beet-4': 'sprites/growth/beet-4.png',
+  'onion-1': 'sprites/growth/onion-1.png',
+  'onion-2': 'sprites/growth/onion-2.png',
+  'onion-3': 'sprites/growth/onion-3.png',
+  'onion-4': 'sprites/growth/onion-4.png',
   'wheat-1': 'sprites/growth/wheat-1.png',
   'wheat-2': 'sprites/growth/wheat-2.png',
   'wheat-3': 'sprites/growth/wheat-3.png',
@@ -399,8 +419,40 @@ const GROWTH_FILES = {
   'sunflower-3': 'sprites/growth/sunflower-3.png',
   'sunflower-4': 'sprites/growth/sunflower-4.png'
 };
+const PRODUCT_FILES = {
+  kernels: 'sprites/products/kernels.png',
+  sowing: 'sprites/products/sowing.png',
+  oil: 'sprites/products/oil.png',
+  roasted: 'sprites/products/roasted.png',
+  friedPotato: 'sprites/products/friedPotato.png',
+  mayo: 'sprites/products/mayo.png',
+  salad: 'sprites/products/salad.png',
+  stew: 'sprites/products/stew.png',
+  friedFish: 'sprites/products/friedFish.png',
+  fishVeg: 'sprites/products/fishVeg.png',
+  pies: 'sprites/products/pies.png',
+  henMix: 'sprites/products/henMix.png',
+  cowMix: 'sprites/products/cowMix.png',
+  pigMix: 'sprites/products/pigMix.png',
+  goatMix: 'sprites/products/goatMix.png',
+  flour: 'sprites/products/flour.png',
+  bread: 'sprites/products/bread.png',
+  pastry: 'sprites/products/pastry.png',
+  croissant: 'sprites/products/croissant.png',
+  curd: 'sprites/products/curd.png',
+  cheese: 'sprites/products/cheese.png',
+  butter: 'sprites/products/butter.png',
+  soup: 'sprites/products/soup.png',
+  juice: 'sprites/products/juice.png',
+  jam: 'sprites/products/jam.png',
+  preserves: 'sprites/products/preserves.png',
+  cowFeed: 'sprites/products/cowFeed.png',
+  sheepFeed: 'sprites/products/sheepFeed.png',
+  goatFeed: 'sprites/products/goatFeed.png',
+  meal: 'sprites/products/meal.png',
+};
 const SPRITE_IMAGES = Object.create(null);
-for (const [name, src] of Object.entries({ ...CROP_FILES, ...ANIMAL_FILES, ...GROWTH_FILES })) {
+for (const [name, src] of Object.entries({ ...CROP_FILES, ...ANIMAL_FILES, ...GROWTH_FILES, ...PRODUCT_FILES })) {
   const image = new Image();
   SPRITE_IMAGES[name] = image;
   image.onload = () => {
@@ -418,6 +470,7 @@ for (const [name, src] of Object.entries({ ...CROP_FILES, ...ANIMAL_FILES, ...GR
 }
 
 function spriteSize(name) {
+  if (PRODUCT_FILES[name]) return 32;
   return SPRITE_IMAGES[name] ? 64 : 16;
 }
 
